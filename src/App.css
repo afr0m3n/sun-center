@@ -529,7 +529,7 @@ footer { font-size: .62rem; }
   overflow-wrap: anywhere;
 }
 .horizon-year strong, .horizon-year summary { color: var(--text-primary); }
-.horizon-year button, .horizon-year input {
+.horizon-year button, .horizon-year input, .sun-schedule select {
   min-height: 44px;
   max-width: 100%;
   padding: 8px 10px;
@@ -579,3 +579,22 @@ footer { font-size: .62rem; }
   .horizon-year th:first-child { width: 18%; }
   .horizon-year th:nth-child(2) { width: 19%; }
 }
+
+.sun-schedule { margin-top: 12px; border-top: 1px solid var(--border-default); }
+.sun-schedule h3, .sun-schedule h4 { margin: 14px 0 8px; color: var(--text-primary); }
+.sun-schedule h3 button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; }
+.sun-schedule fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.sun-schedule fieldset label { min-height: 44px; cursor: pointer; }
+.sun-schedule input[type='checkbox'] { min-height: 0; width: 18px; height: 18px; accent-color: var(--solar-primary); }
+.sun-schedule button:is([type='submit'], [aria-pressed='true']) {
+  color: var(--text-on-solar);
+  background: var(--solar-primary);
+  font-weight: bold;
+}
+.sun-schedule button[aria-pressed='true'] { text-decoration: underline; }
+.sun-schedule button:disabled { cursor: default; color: var(--text-muted); }
+.sun-schedule [role='alert'] { color: var(--warning); }
+.schedule-months, .schedule-days { list-style: none; padding: 0; margin: 0; }
+.schedule-months { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 8px; }
+.schedule-days li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 0; border-top: 1px solid var(--border-default); }
+.schedule-days .sun-controls { margin: 0; min-width: 0; }

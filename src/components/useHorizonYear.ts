@@ -3,6 +3,7 @@ import type { HorizonProfile } from '../astronomy/horizon'
 import { defaultHorizonTime } from '../astronomy/horizonYear'
 import { runHorizonYear, type YearRequest, type YearUpdate } from '../astronomy/horizonYearRunner'
 import type { Location } from '../astronomy/types'
+import type { ScheduleState } from './HorizonSchedule'
 
 // Keep the last completed calculation across collapse and trips to Today.
 // The request contains only JSON data, including the active preview points.
@@ -18,7 +19,7 @@ export function useHorizonYear(location: Location, year: number, profile: Horizo
   const request = useMemo<YearRequest>(() => JSON.parse(key), [key])
   const [expanded, setExpanded] = useState(false)
   const [time, setTime] = useState(defaultHorizonTime)
-  const [state, setState] = useState<{ request: YearRequest, update?: YearUpdate }>({ request })
+  const [state, setState] = useState<{ request: YearRequest, update?: YearUpdate, schedule?: ScheduleState }>({ request })
   const open = expanded && visible
   const update = state.request === request ? state.update : undefined
   // Invalidate before rendering buttons, including on an A → B → A switch.
@@ -35,6 +36,9 @@ export function useHorizonYear(location: Location, year: number, profile: Horizo
 
   return {
     expanded, setExpanded, time, setTime, update, preview,
+    schedule: state.schedule,
+    setSchedule: (schedule: ScheduleState) => setState(current =>
+      current.request === request && current.update === update ? { ...current, schedule } : current),
     retry: () => setState({ request }),
   }
 }
