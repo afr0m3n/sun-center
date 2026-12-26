@@ -159,7 +159,11 @@ function App() {
   const status = position.altitudeDeg <= 0 ? 'Below horizon' : Math.abs(rate.altitudeDegPerMinute) < 0.01 ? 'Near culmination' : rate.altitudeDegPerMinute > 0 ? 'Rising' : 'Descending'
   const eventRows: Array<[string, Date | null]> = [['Astronomical dawn', events.astronomicalDawn], ['Nautical dawn', events.nauticalDawn], ['Civil dawn', events.civilDawn], ['Sunrise', events.sunrise], ['Solar noon', events.solarNoon], ['Sunset', events.sunset], ['Civil dusk', events.civilDusk], ['Nautical dusk', events.nauticalDusk], ['Astronomical dusk', events.astronomicalDusk]]
   const headerDate = view === 'year' ? yearSelectedDate : requestedDate
-  const changeHeaderDate = (date: string) => view === 'year' ? setYearSelectedDate(date) : selectTodayDate(date)
+  const changeHeaderDate = (date: string) => {
+    if (view !== 'year') return selectTodayDate(date)
+    // Native date inputs can also emit expanded years outside YYYY-MM-DD.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) setYearSelectedDate(date)
+  }
 
   return <main className="dashboard">
     <header className="masthead"><div><div className="eyebrow"><span className="sun-pulse"/> Solar position observatory</div><h1>SUN CENTER</h1></div><div className="masthead-controls"><ThemeControl/><label className="date-control"><span>{view === 'year' ? 'Year selected date' : 'Observation date'}</span><input type="date" value={headerDate} onChange={(event) => event.target.value && changeHeaderDate(event.target.value)}/></label></div></header>

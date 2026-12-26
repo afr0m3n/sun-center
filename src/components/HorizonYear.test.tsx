@@ -181,7 +181,29 @@ it('cancels on collapse, retries after an error and stops when leaving Year', as
 
 it('keeps an out-of-range date from inspecting any other day', () => {
   const html = markup({}, '20260-01-01')
+  expect(html).toContain('Choose a date in 2026')
   expect(html).not.toContain('Inspect')
+})
+
+it.each([
+  { ...station, latitude: 51 },
+  { ...station, longitude: 15 },
+  { ...station, elevationMeters: 100 },
+])('recalculates after the station moves to %o', async location => {
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    await ui.runs[0].emit({ status: 'ready', result })
+    await ui.render({ location })
+    expect(ui.runs).toHaveLength(2)
+    expect(ui.read().update).toBeUndefined()
+    expect(ui.runs[1].request.location).toMatchObject({
+      latitude: location.latitude, longitude: location.longitude, elevationMeters: location.elevationMeters ?? 0,
+    })
+  } finally {
+    await ui.unmount()
+  }
 })
 
 it.each([

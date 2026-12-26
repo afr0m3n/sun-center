@@ -42,6 +42,7 @@ function YearReadout({ controller, year, selectedDate, onDateChange, onInspectDa
   const index = days.findIndex(day => day.date === selectedDate)
   const day = days[index]
   const matches = useMemo(() => directSunAtTime(days, time), [days, time])
+  if (!day) return <p role="status">Date unavailable. Choose a date in {year.year}.</p>
   const occurrences = horizonOccurrences(day, time)
   const local = (instant: Date) => DateTime.fromJSDate(instant, { zone })
   function boundary(instant: Date) {

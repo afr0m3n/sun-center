@@ -7,8 +7,14 @@ import type { Location } from '../astronomy/types'
 // Keep the last completed calculation across collapse and trips to Today.
 // The request contains only JSON data, including the active preview points.
 export function useHorizonYear(location: Location, year: number, profile: HorizonProfile, preview: boolean, visible: boolean) {
-  const key = useMemo(() => JSON.stringify({ location, year, points: profile.points, preview }),
-    [location, year, profile, preview])
+  // Match horizonKey's station identity. Only the UI needs the display name.
+  const key = useMemo(() => {
+    const { id, latitude, longitude, elevationMeters, timezone } = location
+    return JSON.stringify({
+      location: { id, latitude, longitude, elevationMeters: elevationMeters ?? 0, timezone, name: '' },
+      year, points: profile.points, preview,
+    })
+  }, [location, year, profile, preview])
   const request = useMemo<YearRequest>(() => JSON.parse(key), [key])
   const [expanded, setExpanded] = useState(false)
   const [time, setTime] = useState(defaultHorizonTime)

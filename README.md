@@ -75,6 +75,19 @@ Use **+ Add point** for each extra row. **Preview** updates the Sun Path mask, t
 - Select a coloured segment to inspect its start. Select either time in the table to inspect that boundary. Tab and Enter or Space work on the same buttons. **Compare** shows windows for two to four dates and opens the corresponding date and instant in **Today → INSPECT**. **NOW** resumes live updates.
 - Profiles stay in this browser under a versioned key containing station ID, coordinates and effective elevation (unknown counts as 0 m). Renaming preserves the profile. Switching stations or moving a station selects a separate profile. Unfinished drafts stay in memory for their original station and position until you save, cancel, reset or reload. A damaged record falls back to flat with a warning. Failed saves and resets apply only in the current session.
 
+### Will the garden still get sun at 18:00?
+
+Choose a station, set **Year selected date** in **Year** and expand **Annual direct sun map**. The map uses the station's local calendar and current horizon, including an unsaved preview. The default query checks exactly 18:00:00 on each date. Select the first or last matching date to see its windows. Check the count too, since obstacles can split the season into separate stretches.
+
+Try a synthetic garden at 50° N, 14° E, 0 m in `Europe/Prague`. For 2026 with a flat horizon, 224 dates have sun at 18:00, from March 11 to October 20. To model a roof to the west, open **Today → Direct sun → Edit horizon** and preview these (azimuth, altitude) pairs in degrees. Use (230, 0), (240, 25), (280, 25) and (290, 0). In **Year**, select 2028. Expect **71 dates** at 18:00, first May 21 and last July 30. **Blocked** measures the daylight lost to the skyline across all hours, about 524 h 20 min for this roof in 2028.
+
+- Read dates left to right and local times from midnight at the top. Gold means direct sun, blue means blocked, dark navy means night and pink means unavailable. Each canvas column represents one of 365 or 366 dates. A row samples the start of a minute. Scaling can hide short events, so use **Date**, **Local time** and **Direct sun windows** for precision. **Monthly totals** gives a text alternative with the number of dates used.
+- Click or tap, then fine-tune with the fields. With the map focused, use Left/Right for days, Up/Down for minutes, Shift+Up/Down for hours and Home/End for the first/last date. **Reset to 18:00** restores the query. **Inspect** opens the selected instant in Today. Use **Back to annual direct sun map** to return.
+- The query uses the daily model's windows directly. At 18:00, `[17:00,18:00)` misses and `[18:00,19:00)` matches. A repeated minute counts once if either occurrence has sun. Inspect lists both offsets separately. Missing minutes and skipped dates have no Inspect target. Totals add elapsed milliseconds before rounding, including both occurrences and half-hour clock changes. Skipped dates contribute nothing.
+- The daily search samples every 30 seconds. Short openings or obstructions can fall between samples even though isolated boundaries are refined to 1 ms. The model assumes one continuous interval per date. In `America/St_Johns` on October 28–29, 2006, a clock rollback crossed midnight. The model assigns 1,440 and 1,500 minutes to the two dates instead of 1,499 and 1,441. The map cannot recover missing intervals from those daily records.
+
+The annual horizon worker starts locally on expansion. **Cancel**, collapse or leave Year to stop a pending calculation. Reopen to start again or use **Retry** after an error. One completed year stays in memory across visits to Today. Moving or switching stations, changing time zone, year, horizon points or preview state invalidates it. Renaming a station, changing the query, moving the cursor and switching themes reuse the result.
+
 ### Find a continuous stretch of sun
 
 Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six follow its local calendar. The station's time zone above the filters applies to both clock times and weekdays, even when your browser is in another zone.
@@ -134,6 +147,21 @@ The live and inspected status in Direct sun and Sun Path uses the exact position
 1. Try the example in dark and light themes at 360 px and on a wide display. Check the time band, all window columns and offset labels. On the wide SVG, click the arc through the mask and step it with the arrow keys. A constant 45° horizon should reach halfway to the centre.
 2. Compare 2026-03-29 and 2026-10-25 in Europe/Prague. Check 23 h and 25 h tracks. Activate a boundary by keyboard, check the date and time in Today and return with NOW. Switch stations while previewing and verify that the draft disappears from the other station and returns at the original one.
 3. To measure scrubbing, count calls to `getHorizonDay` and `getYearSolarStatistics` after the profile and date have settled. In an offline Chromium test with the two-obstacle profile, 20 ArrowRight presses on the Today time slider within one date added **0 daily and 0 annual calls**. The selected instant changes independently of the memoized days.
+
+#### Annual map walkthrough and measurements
+
+1. Use the flat 2026 garden above with the browser in `America/Los_Angeles`. At 360 px, try both themes with reduced motion enabled. Tab to the map heading, press Enter, cancel during progress and reopen. Tap a date, check the selection with the arrow keys and expand **Monthly totals**. Check all 12 rows and repeat on a wide screen.
+2. Select March 29 at 02:30. Expect **Unavailable** and no minute Inspect. Select October 25 at 02:30 and inspect each occurrence in turn. Today should show UTC+02:00 and UTC+01:00 respectively. Return after each, reset the time and collapse. Check that the old buttons disappear. In an isolated offline Chromium 156 component test, this round trip used one worker. The map and table fit at 360 and 1280 px in both themes.
+3. For the workload below, use the same station and year. The dense profile has one point per integer bearing 0–359 with altitude `(bearing * 17) % 70` degrees. Time from just before worker construction to the first progress message (one day computed) and the complete result (first usable map data). The worker sends progress counts only until completion.
+
+| 2026 profile | First progress | All 365 days | Windows | Direct | Blocked | Days at 18:00 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Flat | 72.3 ms | 4.64 s | 365 | 4453h 18m 42s | 0s | 224 |
+| Dense | 51.7 ms | 7.10 s | 12,737 | 1573h 51m 27s | 2879h 27m 15s | 57 |
+
+These are single offline runs in sandboxed headless Chromium 156 with the Vite worker loaded from an in-memory data URL. Timings use `performance.now()` and include message delivery but exclude rendering. In a separate dense run, calling `terminate()` at day five returned within one clock tick (0 ms measured), with no further message during the next second. This measures the call, not thread teardown. Results vary by machine.
+
+Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonYear*.test.ts src/components/HorizonYear*.test.tsx` to check the model, independent Intl readings, canvas projection, Inspect, worker races and calculation counts.
 
 #### Planner walkthrough
 
