@@ -151,3 +151,31 @@ it('separates a shaded start from a session that would cross midnight', () => {
   ui.change(1, '23:45')
   expect(ui.html()).toContain('Would cross the end of the day · 15 min')
 })
+
+it('prefers the second Lord Howe start when only that occurrence gets 45 minutes', () => {
+  const timezone = 'Australia/Lord_Howe'
+  const date = '2026-04-05'
+  const sunday = getHorizonYearDay({ ...station, timezone }, date, createHorizonProfile([]))
+  if (!sunday.available) throw new Error(date)
+  const windows = [{ start: new Date('2026-04-04T15:15Z'), end: new Date('2026-04-04T16:00Z') }]
+  const days = [{ ...sunday, windows, daylight: windows, directMs: 45 * 60_000, shadedMs: 0 }]
+  const ui = planner({ ...year, timezone, days }, { earliest: '01:45', latest: '01:45' })
+  ui.submit()
+  const html = ui.html()
+  expect(html).toContain('01:45 · 45 min · 1 of 1 dates match')
+  expect(html).toContain('Night at start · 0 min')
+  expect(html).toContain('Preferred · Match · 45 min')
+  const inspect = ui.buttons().filter(button => button['aria-label']?.startsWith('Inspect'))
+  expect(inspect.map(button => button['aria-label'])).toEqual([
+    'Inspect 2026-04-05 01:45 UTC+11:00 in Today',
+    'Inspect 2026-04-05 01:45 UTC+10:30 in Today',
+  ])
+  inspect.forEach(ui.click)
+  expect(ui.onInspectDay.mock.calls).toEqual([
+    [date, new Date('2026-04-04T14:45Z')],
+    [date, new Date('2026-04-04T15:15Z')],
+  ])
+  ui.change(2, 'Misses')
+  expect(ui.html()).toContain('No dates to show.')
+  expect(ui.html()).not.toContain('Inspect')
+})

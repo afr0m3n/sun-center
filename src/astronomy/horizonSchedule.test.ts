@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultScheduleFilter, getHorizonSchedule, type ScheduleFilter } from './horizonSchedule'
-import type { HorizonYearDay } from './horizonYear'
+import { createHorizonProfile } from './horizon'
+import { getHorizonYearDay, type HorizonYearDay } from './horizonYear'
 
 const minute = 60_000
 const filter: ScheduleFilter = {
@@ -104,5 +105,134 @@ describe('regular direct sun starts', () => {
     expect(getHorizonSchedule(year, { ...filter, ...changes })).toEqual({
       error: expect.any(String), candidates: [], top: [],
     })
+  })
+})
+
+const station = { id: 'test', name: 'Garden', latitude: 50, longitude: 14, elevationMeters: 0 }
+const flat = createHorizonProfile([])
+const allStarts: ScheduleFilter = {
+  ...filter, weekdays: [1, 2, 3, 4, 5, 6, 7], earliest: '00:00', latest: '23:45',
+}
+
+function litDay(timezone: string, date: string, from?: string, to?: string) {
+  const day = getHorizonYearDay({ ...station, timezone }, date, flat)
+  if (!day.available) throw new Error(date)
+  const start = from ? new Date(from) : day.timeline.start
+  const end = to ? new Date(to) : day.timeline.end
+  const windows = [{ start, end }]
+  return { ...day, windows, daylight: windows, directMs: +end - +start, shadedMs: 0 }
+}
+
+// These transitions fall on whole UTC minutes. Read the station clock independently
+// of the model's day bounds and offset spans, then walk each session in elapsed time.
+function referenceStarts(timeZone: string, date: string, from: string, to: string) {
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })
+  const readings = new Map<number, string>()
+  const origin = Date.parse(date + 'T00:00Z')
+  for (let ms = origin - 14 * 60 * minute; ms < origin + 38 * 60 * minute; ms += minute) {
+    const parts = Object.fromEntries(clock.formatToParts(ms).map(part => [part.type, part.value]))
+    if ([parts.year, parts.month, parts.day].join('-') === date) readings.set(ms, parts.hour + ':' + parts.minute)
+  }
+
+  const starts = Array.from({ length: 96 }, (_, i) => ({
+    time: new Date(i * 15 * minute).toISOString().slice(11, 16),
+    attempts: [] as { instant: Date, achievedMs: number }[],
+  }))
+  const start = Date.parse(from)
+  const end = Date.parse(to)
+  for (const [ms, time] of readings) {
+    const candidate = starts.find(item => item.time === time)
+    if (!candidate) continue
+    let cursor = ms
+    while (cursor < ms + 45 * minute && readings.has(cursor) && cursor >= start && cursor < end) {
+      cursor = Math.min(cursor + minute, end)
+    }
+    candidate.attempts.push({ instant: new Date(ms), achievedMs: cursor - ms })
+  }
+  return starts.map(({ time, attempts }) => ({
+    time, attempts, matches: Number(attempts.some(item => item.achievedMs === 45 * minute)),
+  }))
+}
+
+describe('regular starts on the station calendar', () => {
+  it.each([
+    ['Europe/Prague', '2026-03-29', '2026-03-29T00:45Z', '2026-03-29T01:30Z'],
+    ['Europe/Prague', '2026-10-25', '2026-10-25T00:00Z', '2026-10-25T02:14:59.999Z'],
+    ['Australia/Lord_Howe', '2026-04-05', '2026-04-04T15:15Z', '2026-04-04T16:00Z'],
+    ['Australia/Lord_Howe', '2026-10-04', '2026-10-03T15:15Z', '2026-10-03T16:00Z'],
+  ])('agrees with UTC enumeration for every quarter hour in %s on %s', (zone, date, from, to) => {
+    const day = litDay(zone, date, from, to)
+    const result = getHorizonSchedule({ year: 2026, days: [day] }, { ...allStarts, from: date, to: date })
+    expect(result.candidates.map(({ time, matches, days }) => ({
+      time, matches, attempts: days[0].occurrences.map(({ instant, achievedMs }) => ({ instant, achievedMs })),
+    }))).toEqual(referenceStarts(zone, date, from, to))
+  })
+
+  it('stops at the return to Saturday even when the window covers both Sunday midnights', () => {
+    const date = '2006-10-29'
+    const day = litDay('America/St_Johns', date, '2006-10-29T02:30Z', '2006-10-29T03:31Z')
+    const result = getHorizonSchedule({ year: 2006, days: [day] }, {
+      ...allStarts, from: date, to: date, weekdays: [7], latest: '00:00',
+    })
+    // 02:31–03:30 UTC belongs to Saturday. Neither Sunday minute can borrow from it.
+    expect(result.candidates).toMatchObject([{
+      selected: 1, matches: 0, days: [{ achievedMs: minute, occurrences: [
+        { instant: new Date('2006-10-29T02:30Z'), achievedMs: minute, outcome: 'past-day' },
+        { instant: new Date('2006-10-29T03:30Z'), achievedMs: minute, outcome: 'short-window' },
+      ] }],
+    }])
+    expect(result.top).toEqual([])
+  })
+
+  it('keeps the skipped Friday in Apia between two matching dates', () => {
+    const zone = 'Pacific/Apia'
+    const days = [
+      litDay(zone, '2011-12-29'), getHorizonYearDay({ ...station, timezone: zone }, '2011-12-30', flat),
+      litDay(zone, '2011-12-31'),
+    ]
+    const result = getHorizonSchedule({ year: 2011, days }, {
+      ...filter, from: '2011-12-29', to: '2011-12-31', weekdays: [4, 5, 6], latest: '08:00',
+    })
+    expect(result.top).toMatchObject([{
+      selected: 3, matches: 2, unavailable: 1,
+      months: [{ month: 12, selected: 3, matches: 2, unavailable: 1 }],
+      days: [
+        { preferred: { instant: new Date('2011-12-29T18:00Z') } },
+        { date: '2011-12-30', outcome: 'unavailable-date', preferred: null, occurrences: [] },
+        { preferred: { instant: new Date('2011-12-30T18:00Z') } },
+      ],
+    }])
+  })
+
+  it('assigns leap Tuesday to February and includes both range boundaries', () => {
+    const days = ['2028-02-28', '2028-02-29', '2028-03-01', '2028-03-02'].map(date => syntheticDay(date, 0, 1440))
+    const result = getHorizonSchedule({ year: 2028, days }, {
+      ...filter, from: '2028-02-28', to: '2028-03-01', weekdays: [1, 2, 3, 4, 5], latest: '08:00',
+    })
+    expect(result.top).toMatchObject([{ selected: 3, matches: 3, months: [
+      { month: 2, selected: 2, matches: 2 }, { month: 3, selected: 1, matches: 1 },
+    ] }])
+  })
+
+  it('allows exactly 89 two-hour starts in polar day and none in polar night', () => {
+    const polar = { ...station, latitude: 80, longitude: 0, timezone: 'UTC' }
+    function search(date: string) {
+      const day = getHorizonYearDay(polar, date, flat)
+      return getHorizonSchedule({ year: 2026, days: [day] }, {
+        ...allStarts, from: date, to: date, durationMinutes: 120,
+      })
+    }
+    const summer = search('2026-06-21')
+    const winners = summer.candidates.filter(item => item.matches === 1)
+    expect(winners).toHaveLength(89)
+    expect(winners.at(-1)?.time).toBe('22:00')
+    expect(summer.top.map(item => item.time)).toEqual(['00:00', '00:15', '00:30', '00:45', '01:00'])
+    const winter = search('2026-12-21')
+    expect(winter.top).toEqual([])
+    expect(winter.candidates).toHaveLength(96)
+    expect(winter.candidates.every(item => item.days[0].outcome === 'night')).toBe(true)
   })
 })
