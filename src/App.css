@@ -477,3 +477,25 @@ footer { font-size: .62rem; }
 @media (max-width: 520px) {
   .timeline-endpoints .band-key { order: 1; width: 100%; text-align: center; }
 }
+
+/* Seven-day direct sun planner */
+.horizon-week { margin-top: 18px; border-top: 1px solid var(--border-default); color: var(--text-secondary); font-size: .85rem; }
+.horizon-week h3 { margin: 8px 0 0; }
+.horizon-week button, .horizon-week select {
+  max-width: 100%; min-height: 44px; padding: 8px 10px; cursor: pointer;
+  background: var(--bg-control); color: var(--text-primary); border: 1px solid var(--border-control);
+  border-radius: 3px; font: inherit; overflow-wrap: anywhere;
+}
+.horizon-week h3 button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: transparent; border: 0; padding-inline: 0; }
+.horizon-week button:is(:hover, :focus-visible), .horizon-week [role='status'], .week-window strong { color: var(--solar-secondary); }
+.horizon-week button:is(:hover, :focus-visible) { background: var(--bg-solar-soft); }
+.week-controls, .week-controls label, .week-summary, .week-window { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.week-controls { justify-content: space-between; margin-block: 12px; }
+.week-days { margin: 0; padding: 0; list-style: none; font: .8rem/1.6 'DM Mono', monospace; }
+.week-days li { padding-block: 14px; border-top: 1px solid var(--border-default); }
+.week-summary strong, .week-controls strong { color: var(--text-primary); }
+.week-days .sun-band span { position: absolute; inset-block: 0; background: var(--graph-axis); }
+.week-days .sun-band .eligible { background: var(--series-solar); }
+.week-window + .week-window { margin-top: 8px; }
+.week-window button { color: var(--solar-secondary); text-align: left; }
+.today-explorer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }

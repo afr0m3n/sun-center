@@ -1,8 +1,10 @@
 import { getHorizonDay, getHorizonObservation } from './astronomy/horizon'
+import { isAvailableDate } from './astronomy/horizonWeek'
 import { HorizonEditor } from './components/HorizonEditor'
+import { HorizonWeek } from './components/HorizonWeek'
 import { HorizonWindows } from './components/HorizonWindows'
 import { useHorizon } from './locations/useHorizon'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
 import { getAltitudeCrossings } from './astronomy/altitudeCrossings'
 import { clampCivilTimelineInspectionInstant, createCivilDayTimeline } from './astronomy/civilTimeline'
@@ -50,6 +52,11 @@ function App() {
   const [view, setView] = useState<ViewMode>('today')
   const [compareDates, setCompareDates] = useState([initialDate, initialNow.minus({ months: 1 }).toISODate() ?? initialDate])
   const { anchorRef: todayExplorerAnchorRef, visible: showCompactTodayExplorer } = useStickyExplorer()
+  const explorerRef = useRef<HTMLDivElement>(null)
+  const attachExplorer = useCallback((node: HTMLDivElement | null) => {
+    explorerRef.current = node
+    todayExplorerAnchorRef(node)
+  }, [todayExplorerAnchorRef])
   const { anchorRef: todayYearAnchorRef, visible: showCompactTodayYearPosition } = useStickyExplorer()
   const yearScrubSessionRef = useRef<WallClockScrubSession | null>(null)
 
@@ -59,7 +66,11 @@ function App() {
   const localNow = DateTime.fromJSDate(now, { zone: location.timezone })
   const today = localNow.toISODate()!
   const isLive = timeMode === 'live'
-  const observationDate = isLive ? today : todaySelectedDate
+  const requestedDate = isLive ? today : todaySelectedDate
+  const available = isLive || isAvailableDate(requestedDate, location.timezone)
+  // A station change can skip the selected date. Keep the daily hooks on a
+  // valid date but hide their output and retain the requested calendar week.
+  const observationDate = available ? requestedDate : today
 
   useEffect(() => {
     if (timeMode === 'live' && todaySelectedDate !== today) setTodaySelectedDate(today)
@@ -84,15 +95,19 @@ function App() {
   const compareData = useMemo(() => getCompareData(location, compareDates), [location, compareDates])
 
   useEffect(() => {
-    if (timeMode !== 'inspect') return
+    if (timeMode !== 'inspect' || !available) return
     setInspectedInstant((current) => {
       const clamped = clampCivilTimelineInspectionInstant(timeline, current)
       return clamped.getTime() === current.getTime() ? current : clamped
     })
-  }, [timeline, timeMode])
+  }, [timeline, timeMode, available])
 
   const selectTodayDate = (date: string) => {
     setTodaySelectedDate(date)
+    if (!isAvailableDate(date, location.timezone)) {
+      setTimeMode('inspect')
+      return
+    }
     const current = new Date()
     if (date === DateTime.fromJSDate(current, { zone: location.timezone }).toISODate()) {
       setNow(current); setInspectedInstant(current); setTimeMode('live')
@@ -115,13 +130,17 @@ function App() {
     setTimeMode('inspect')
   }
   const returnToNow = () => { const current = new Date(); setNow(current); setTodaySelectedDate(DateTime.fromJSDate(current, { zone: location.timezone }).toISODate()!); setInspectedInstant(current); setTimeMode('live') }
-  const inspectDay = (date: string, instant?: Date) => {
+  const inspectDay = useCallback((date: string, instant?: Date) => {
     const transition = createInspectDayTransition(location, date, instant ?? getSunEvents(location, date).solarNoon)
     setTodaySelectedDate(transition.selectedDate)
     setInspectedInstant(transition.inspectedInstant)
     setTimeMode(transition.timeMode)
     setView(transition.view)
-  }
+  }, [location])
+  const inspectWeekWindow = useCallback((date: string, instant: Date) => {
+    inspectDay(date, instant)
+    explorerRef.current?.focus()
+  }, [inspectDay])
 
   const repeatedHours = new Set(hourly.filter((sample, index) => hourly.findIndex((candidate) => candidate.hour === sample.hour) !== index).map((sample) => sample.hour))
   const formatHourlyLabel = (sample: (typeof hourly)[number]) => repeatedHours.has(sample.hour) ? `${sample.hour} UTC${sample.utcOffset}` : sample.hour
@@ -130,7 +149,7 @@ function App() {
   const currentHourStart = effectiveLocal.startOf('hour').toMillis()
   const status = position.altitudeDeg <= 0 ? 'Below horizon' : Math.abs(rate.altitudeDegPerMinute) < 0.01 ? 'Near culmination' : rate.altitudeDegPerMinute > 0 ? 'Rising' : 'Descending'
   const eventRows: Array<[string, Date | null]> = [['Astronomical dawn', events.astronomicalDawn], ['Nautical dawn', events.nauticalDawn], ['Civil dawn', events.civilDawn], ['Sunrise', events.sunrise], ['Solar noon', events.solarNoon], ['Sunset', events.sunset], ['Civil dusk', events.civilDusk], ['Nautical dusk', events.nauticalDusk], ['Astronomical dusk', events.astronomicalDusk]]
-  const headerDate = view === 'year' ? yearSelectedDate : observationDate
+  const headerDate = view === 'year' ? yearSelectedDate : requestedDate
   const changeHeaderDate = (date: string) => view === 'year' ? setYearSelectedDate(date) : selectTodayDate(date)
 
   return <main className="dashboard">
@@ -141,13 +160,18 @@ function App() {
     {view === 'year' && <YearView location={location} selectedDate={yearSelectedDate} onDateChange={setYearSelectedDate} onInspectDay={inspectDay} data={yearData}/>}
     {view === 'compare' && <CompareView horizon={horizon.profile} preview={!!horizon.draft?.preview} location={location} dates={compareDates} onDatesChange={setCompareDates} onInspectDate={inspectDay} data={compareData} seasons={todayYearData.seasons} today={today}/>}
     {view === 'today' && <div className="mode-view today-view">
-      <div ref={todayExplorerAnchorRef}><TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/></div>
+      <div ref={attachExplorer} tabIndex={-1} className="today-explorer">
+        {available ? <TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/>
+          : <p role="alert">Local date unavailable · {requestedDate} · {location.timezone}. Choose another date or <button onClick={returnToNow}>NOW</button>.</p>}
+      </div>
       <section className="panel horizon-panel">
         <span className="section-kicker" role="status">{horizon.draft?.preview ? 'Unsaved preview' : 'Local horizon'} · {location.name}</span>
         <h2>Direct sun</h2>
         <HorizonEditor horizon={horizon} />
-        <HorizonWindows day={visibility} observation={observation} onInspect={inspect} />
+        {available && <HorizonWindows day={visibility} observation={observation} onInspect={inspect} />}
+        <HorizonWeek location={location} profile={horizon.profile} startDate={requestedDate} firstDay={available ? visibility : undefined} onInspectDay={inspectWeekWindow} />
       </section>
+      {available && <>
       <div ref={todayYearAnchorRef}><TodayYearScrubber location={location} selectedDate={observationDate} currentDate={today} data={todayYearData} onDateChange={inspectDatePreservingWallClock} onScrubStart={beginYearScrub} onScrubEnd={endYearScrub}/></div>
       {(showCompactTodayExplorer || showCompactTodayYearPosition) && <aside className="explorer-dock today-observatory-dock" aria-label="Compact TODAY observatory controls">
         {showCompactTodayExplorer && <CompactTimeExplorer timeline={timeline} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/>}
@@ -166,6 +190,7 @@ function App() {
       <section className="panel chart-panel"><div className="panel-heading"><div><span className="section-kicker">Daily arc · drag to inspect</span><h2>Solar altitude</h2></div><span className="date-caption">{DateTime.fromISO(observationDate).toFormat('dd LLL yyyy')}</span></div><AltitudeChart location={location} date={observationDate} samples={profile} events={events} instant={effectiveInstant} onInspect={inspect}/></section>
       <section className="lower-grid"><article className="panel events-panel"><div className="panel-heading"><div><span className="section-kicker">Light thresholds</span><h2>Day events</h2></div></div><div className="events-list">{eventRows.map(([label, event]) => { const selected = Boolean(event && Math.abs(event.getTime() - effectiveInstant.getTime()) <= 1_000); return <div key={label} className={label === 'Solar noon' ? 'solar-noon-row' : ''}><span>{label}</span>{event ? <button className={`data-target ${selected ? 'selected' : ''}`} aria-pressed={selected} aria-label={`Inspect ${label} at ${formatClock(event, location.timezone)}`} onClick={() => inspect(event)}>{formatClock(event, location.timezone)}</button> : <strong>—</strong>}</div> })}</div></article><AltitudeMilestones location={location} crossings={crossings} now={effectiveInstant} observationLabel={isLive ? 'Live' : 'Inspected time'} altitudeRateDegPerMinute={rate.altitudeDegPerMinute} onInspect={inspect}/></section>
       <section className="panel tempo-panel hourly-panel"><div className="panel-heading"><div><span className="section-kicker">Hourly movement</span><h2>Tempo</h2></div><span className="tempo-unit">Δ altitude</span></div><div className="table-wrap"><table><thead><tr><th>Interval</th><th>Start</th><th>End</th><th>Change</th><th>Avg / hour</th></tr></thead><tbody>{tempoRows.map(({ start, end }) => { const change = end.altitudeDeg - start.altitudeDeg; const isCurrent = start.timestamp.getTime() === currentHourStart; return <tr key={start.timestamp.toISOString()} className={isCurrent ? 'current-hour' : ''}><td>{formatHourlyLabel(start)} → {formatHourlyLabel(end)}</td><td>{formatDegrees(start.altitudeDeg)}</td><td>{formatDegrees(end.altitudeDeg)}</td><td className={change >= 0 ? 'positive' : 'negative'}>{change >= 0 ? '+' : ''}{change.toFixed(2)}°</td><td>{change >= 0 ? '+' : ''}{change.toFixed(2)}°/h</td></tr> })}</tbody></table></div></section>
+      </>}
     </div>}
     <footer>Calculations: Astronomy Engine · Apparent topocentric coordinates · IANA timezone aware</footer>
   </main>
