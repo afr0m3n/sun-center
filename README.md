@@ -47,7 +47,7 @@ Compare mode supports two to four arbitrary dates plus presets for today, one mo
 
 The Today view has one observation-time source of truth: a selected civil date, a `LIVE`/`INSPECT` mode, and an effective instant. Today opens in live mode and updates from the real clock. Dragging the time scrubber, stepping time, or selecting either visualization enters inspect mode; **NOW** returns to today's local date and resumes live updates. A newly selected non-today date opens at its calculated solar noon when available. Altitude, azimuth, movement rates, direction, shadows, altitude milestones, and both visualization markers all derive from the same effective instant.
 
-The scrubber is an elapsed-instant timeline from local midnight to the next local midnight. It is not an `HH:mm` value and does not assume 86,400 seconds. Europe/Prague spring and autumn transition dates therefore have 23-hour and 25-hour tracks. The repeated autumn hour occupies two separate positions and displays its UTC offset when needed. Dawn, sunrise, solar noon, sunset, and dusk markers are positioned by their absolute instants.
+The scrubber is an elapsed-instant timeline from the first valid instant of the local date to the start of the next date. For example, 6 September 2026 in `America/Santiago` runs from 01:00 to 00:00 the following day. It is not an `HH:mm` value and does not assume 86,400 seconds. Europe/Prague spring and autumn transition dates therefore have 23-hour and 25-hour tracks. The repeated autumn hour occupies two separate positions and displays its UTC offset when needed. Dawn, sunrise, solar noon, sunset, and dusk markers are positioned by their absolute instants.
 
 ### Sun Path
 
@@ -79,9 +79,9 @@ Use **+ Add point** for each extra row. **Preview** updates the Sun Path mask, t
 
 Direct sun means the apparent centre is above the interpolated skyline. Shaded time counts only periods when the centre is above 0° but blocked. The model assumes opaque obstacles down to the horizon and clear weather. Astronomical sunrise and sunset retain their separate limb and refraction calculation, so a flat profile can give slightly different times.
 
-Windows include the start and exclude the end. Durations use elapsed UTC milliseconds between local midnights. The band spans the actual 23, 24 or 25 hours, with UTC offsets distinguishing repeated clock times. A window reaching the next midnight has no closing transition inside this day. The next change is relative to the live or inspected instant and limited to the selected day.
+Windows include the start and exclude the end. Durations use elapsed UTC milliseconds between local day boundaries. The band spans the actual 23, 24 or 25 hours, with UTC offsets distinguishing repeated clock times. A window reaching the next day has no closing transition inside this day. The next change is the next detected transition within the selected day.
 
-The calculation samples every 30 elapsed seconds and bisects isolated changes to 1 ms. Excursions of 30 seconds or less may be missed, including multiple crossings between samples. A single contact does not split a window. Displayed times have second resolution. The refinement precision describes the numerical search, not the accuracy of the skyline measurements. The five-second midpoint test allows half a bin plus 1 ms per threshold crossing, or 5.002 seconds for two crossings. Shade combines the errors of both thresholds.
+The live and inspected status in Direct sun and Sun Path uses the exact position at the selected instant. The daily calculation samples every 30 elapsed seconds and bisects isolated changes to 1 ms. Excursions of 30 seconds or less may be missed, including multiple crossings between samples. A single contact does not split a window. Displayed times have second resolution. The refinement precision describes the numerical search, not the accuracy of the skyline measurements. The five-second midpoint test allows half a bin plus 1 ms per threshold crossing, or 5.002 seconds for two crossings. Shade combines the errors of both thresholds.
 
 ### Local verification
 
@@ -93,7 +93,7 @@ The calculation samples every 30 elapsed seconds and bisects isolated changes to
 
 Astronomical calculations use [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.x. Apparent Sun position is calculated from topocentric equatorial coordinates and transformed to horizontal coordinates with Astronomy Engine's normal atmospheric-refraction model. Sunrise and sunset use its dedicated limb/refraction-aware rise/set search. Twilight uses conventional solar-center altitudes, solar noon uses upper meridian transit, and seasonal events use `Seasons(year)`; calendar dates are not hardcoded.
 
-Civil dates and IANA timezone conversion use Luxon with `Europe/Prague`. A civil day is constructed from local midnight to the next local midnight and can therefore contain 23, 24, or 25 elapsed hours.
+Civil dates and IANA timezone conversion use Luxon with the selected station’s timezone. A civil day in `Europe/Prague` can contain 23, 24, or 25 elapsed hours.
 
 Yearly sunrise and sunset changes intentionally expose two semantics:
 

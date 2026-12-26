@@ -6,7 +6,8 @@ export function getCivilDayBounds(location: Location, date: string) {
   if (!start.isValid || start.toISODate() !== date) {
     throw new Error(`Invalid date or timezone: ${date} / ${location.timezone}`)
   }
-  return { start, end: start.plus({ days: 1 }) }
+  // A skipped midnight can make start 01:00. Do not carry that hour into tomorrow.
+  return { start, end: start.plus({ days: 1 }).startOf('day') }
 }
 
 export function localClockSeconds(instant: Date, timezone: string): number {

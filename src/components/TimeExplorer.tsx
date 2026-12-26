@@ -35,7 +35,7 @@ export function TimeExplorer({ day, events, instant, isLive, onInspect, onNow }:
       <div className="timeline-markers" aria-hidden="true">{markerEvents(events).map(([label, event]) => event && <span key={label} className="timeline-event" style={{ left: `${timelineFraction(timeline, event) * 100}%` }}><i /><em>{label}</em></span>)}</div>
       <input aria-label="Inspect time within selected civil day" aria-valuetext={`${timeline.date} ${formatCivilTimelineInstant(timeline, instant, true)}`} type="range" min={range.min} max={range.max} step={60} value={range.value} onChange={(event) => inspectElapsed(Number(event.target.value))} />
       <SunBand day={day} onInspect={onInspect} />
-      <div className="timeline-endpoints"><span>00:00</span><span className="band-key">Direct sun</span><span>next midnight · {timeline.durationSeconds / 3600}h elapsed</span></div>
+      <div className="timeline-endpoints"><span>{formatCivilTimelineInstant(timeline, timeline.start)}</span><span className="band-key">Direct sun</span><span>next day {formatCivilTimelineInstant(timeline, timeline.end)} · {timeline.durationSeconds / 3600}h elapsed</span></div>
     </div>
     <div className="time-step-controls" aria-label="Time step controls">
       <button onClick={() => step(-3600)} aria-label="Inspect one hour earlier">−1 hour</button>

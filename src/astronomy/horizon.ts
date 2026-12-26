@@ -51,6 +51,13 @@ export function createHorizonProfile(input: unknown): HorizonProfile {
   return { points, altitudeAt }
 }
 
+/** An instant can fall in a brief shadow between daily samples. */
+export function getHorizonObservation(position: SunPosition, horizon: HorizonProfile) {
+  return { position, horizon, isDirect: position.altitudeDeg > horizon.altitudeAt(position.azimuthDeg) }
+}
+
+export type HorizonObservation = ReturnType<typeof getHorizonObservation>
+
 /** Half-open interval of UTC instants [start, end). */
 export interface SunWindow {
   start: Date

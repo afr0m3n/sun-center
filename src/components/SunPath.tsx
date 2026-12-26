@@ -1,4 +1,4 @@
-import type { HorizonProfile } from '../astronomy/horizon'
+import type { HorizonObservation, HorizonProfile } from '../astronomy/horizon'
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { DateTime } from 'luxon'
 import { createSunPath, getSeasonalPathDates, nearestPathSampleIndex, projectSkyPoint } from '../astronomy/sunPath'
@@ -6,7 +6,7 @@ import { getSunEvents } from '../astronomy/sunEvents'
 import { getSunPosition } from '../astronomy/sunPosition'
 import type { DaySample, Location } from '../astronomy/types'
 
-interface SunPathProps { horizon: HorizonProfile; location: Location; date: string; instant: Date; onInspect: (instant: Date) => void }
+interface SunPathProps { observation: HorizonObservation; location: Location; date: string; onInspect: (instant: Date) => void }
 const size = 460
 const center = size / 2
 const radius = 190
@@ -29,7 +29,8 @@ function horizonMask(profile: HorizonProfile) {
   return `M${ring(() => 0)} Z M${ring(profile.altitudeAt)} Z`
 }
 
-export function SunPath({ horizon, location, date, instant, onInspect }: SunPathProps) {
+export function SunPath({ observation, location, date, onInspect }: SunPathProps) {
+  const { position, horizon, isDirect } = observation
   const mask = useMemo(() => horizonMask(horizon), [horizon])
   const [visible, setVisible] = useState({ selected: true, summer: false, winter: false })
   const [hovered, setHovered] = useState<DaySample | null>(null)
@@ -42,7 +43,6 @@ export function SunPath({ horizon, location, date, instant, onInspect }: SunPath
     winter: createSunPath(location, seasonalDates.winterSolstice),
   }), [location, date, seasonalDates])
   const pathLines = useMemo(() => ({ selected: polyline(paths.selected), summer: polyline(paths.summer), winter: polyline(paths.winter) }), [paths])
-  const position = getSunPosition(location, instant)
   const marker = projectSkyPoint(Math.max(0, position.altitudeDeg), position.azimuthDeg, radius, center, center)
   const events = useMemo(() => getSunEvents(location, date), [location, date])
   const eventMarkers = [['Sunrise', events.sunrise], ['Solar noon', events.solarNoon], ['Sunset', events.sunset]] as const
@@ -82,7 +82,7 @@ export function SunPath({ horizon, location, date, instant, onInspect }: SunPath
   const keyboardSelect = (event: KeyboardEvent<SVGPolylineElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    const closestIndex = nearestPathSampleIndex(paths.selected, instant)
+    const closestIndex = nearestPathSampleIndex(paths.selected, position.timestamp)
     if (closestIndex === null) return
     const index = event.key === 'ArrowLeft' ? Math.max(0, closestIndex - 1) : event.key === 'ArrowRight' ? Math.min(paths.selected.length - 1, closestIndex + 1) : closestIndex
     onInspect(paths.selected[index].timestamp)
@@ -112,7 +112,7 @@ export function SunPath({ horizon, location, date, instant, onInspect }: SunPath
         ['selected', `Selected · ${date}`], ['summer', `Summer · ${seasonalDates.summerSolstice}`], ['winter', `Winter · ${seasonalDates.winterSolstice}`],
       ] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={visible[key]} onChange={() => setVisible((current) => ({ ...current, [key]: !current[key] }))} /><i style={{ background: colors[key] }} />{label}</label>)}
       {mask && <p className="mask-key">Shaded area · local obstacles</p>}
-      <p>{position.altitudeDeg < 0 ? `Below horizon · azimuth edge indicator at ${position.azimuthDeg.toFixed(1)}°` : `${position.altitudeDeg > horizon.altitudeAt(position.azimuthDeg) ? 'Visible' : 'Obscured'} · altitude ${position.altitudeDeg.toFixed(1)}° · azimuth ${position.azimuthDeg.toFixed(1)}°`}</p></div>
+      <p>{position.altitudeDeg < 0 ? `Below horizon · azimuth edge indicator at ${position.azimuthDeg.toFixed(1)}°` : `${isDirect ? 'Visible' : 'Obscured'} · altitude ${position.altitudeDeg.toFixed(1)}° · azimuth ${position.azimuthDeg.toFixed(1)}°`}</p></div>
     </div>
   </section>
 }

@@ -100,6 +100,18 @@ describe('daily direct sun', () => {
     expect(day.transitions).toEqual([])
   })
 
+  it('ends a day with a skipped midnight at the next local day start', () => {
+    const station = { ...site, timezone: 'America/Santiago' }
+    const day = getHorizonDay(station, '2026-09-06', flat, () => point(180, 1))
+    expect(day.directMinutes).toBe(1380)
+    expect(day.windows).toEqual([{
+      start: new Date('2026-09-06T04:00:00Z'),
+      end: new Date('2026-09-07T03:00:00Z'),
+    }])
+    expect(formatCivilTimelineInstant(day.timeline, day.timeline.start)).toBe('01:00')
+    expect(formatCivilTimelineInstant(day.timeline, day.timeline.end)).toBe('00:00')
+  })
+
   it('keeps the two autumn 02:30 instants distinct', () => {
     const start = Date.parse('2026-10-25T00:30:00Z')
     const day = getHorizonDay(site, '2026-10-25', flat, (_, t) =>

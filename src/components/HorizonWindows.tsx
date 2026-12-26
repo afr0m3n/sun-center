@@ -1,12 +1,11 @@
 import { DateTime } from 'luxon'
 import { timelineFraction } from '../astronomy/civilTimeline'
 import { formatDuration } from '../astronomy/formatting'
-import { nextHorizonChange, type HorizonDay } from '../astronomy/horizon'
+import { nextHorizonChange, type HorizonDay, type HorizonObservation } from '../astronomy/horizon'
 
 interface WindowProps {
   day: HorizonDay
   onInspect: (instant: Date) => void
-  instant?: Date
 }
 
 function clock(day: HorizonDay, time: Date) {
@@ -25,10 +24,10 @@ export function SunBand({ day, onInspect }: WindowProps) {
   </div>
 }
 
-export function HorizonWindows({ day, instant, onInspect }: WindowProps) {
+export function HorizonWindows({ day, observation, onInspect }: WindowProps & { observation?: HorizonObservation }) {
+  const instant = observation?.position.timestamp
   const { timeline, windows } = day
   const next = instant && nextHorizonChange(day, instant)
-  const isDirect = instant && windows.some(({ start, end }) => start <= instant && instant < end)
   function target(time: Date, label: string) {
     const selected = instant?.getTime() === time.getTime()
     return <button className={`data-target${selected ? ' selected' : ''}`}
@@ -42,15 +41,15 @@ export function HorizonWindows({ day, instant, onInspect }: WindowProps) {
       <span>Direct sun · {formatDuration(day.directMinutes * 60, true)}</span>
       <span>Shaded · {formatDuration(day.shadedMinutes * 60, true)}</span>
     </div>
-    {instant ? <p>{isDirect ? 'In direct sun' : 'No direct sun'} · {next
-      ? <>Next {next.enteringSun ? 'start' : 'end'} {target(next.instant, 'next change')}</>
-      : 'No more changes today'}</p> : <SunBand day={day} onInspect={onInspect} />}
+    {observation ? <p>{observation.isDirect ? 'In direct sun' : 'No direct sun'} · {next
+      ? <>Next detected {next.enteringSun ? 'start' : 'end'} {target(next.instant, 'next change')}</>
+      : 'No more changes detected today'}</p> : <SunBand day={day} onInspect={onInspect} />}
     {windows.length ? <div className="table-wrap"><table>
       <caption>Direct sun windows · {timeline.timezone}</caption>
       <thead><tr><th scope="col">From</th><th scope="col">Until (excluded)</th><th scope="col">Duration</th></tr></thead>
       <tbody>{windows.map(({ start, end }) => <tr key={start.getTime()}>
         <td>{target(start, 'window start')}{+start === +timeline.start && ' (day start)'}</td>
-        <td>{+end === +timeline.end ? 'Next midnight' : target(end, 'window end')}</td>
+        <td>{+end === +timeline.end ? `Next day ${clock(day, end)}` : target(end, 'window end')}</td>
         <td>{formatDuration((+end - +start) / 1000, true)}</td>
       </tr>)}</tbody>
     </table></div> : <p>No direct sun windows on this date.</p>}
