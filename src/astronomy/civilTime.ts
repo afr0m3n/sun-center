@@ -1,13 +1,18 @@
 import { DateTime } from 'luxon'
 import type { Location } from './types'
 
+function firstInstantOfDay(local: DateTime) {
+  // When midnight repeats, Luxon's default offset can depend on the current date.
+  return local.startOf('day').getPossibleOffsets().reduce((a, b) => a < b ? a : b)
+}
+
 export function getCivilDayBounds(location: Location, date: string) {
-  const start = DateTime.fromISO(date, { zone: location.timezone }).startOf('day')
+  const start = firstInstantOfDay(DateTime.fromISO(date, { zone: location.timezone }))
   if (!start.isValid || start.toISODate() !== date) {
     throw new Error(`Invalid date or timezone: ${date} / ${location.timezone}`)
   }
   // A skipped midnight can make start 01:00. Do not carry that hour into tomorrow.
-  return { start, end: start.plus({ days: 1 }).startOf('day') }
+  return { start, end: firstInstantOfDay(start.plus({ days: 1 })) }
 }
 
 export function localClockSeconds(instant: Date, timezone: string): number {

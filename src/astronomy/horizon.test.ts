@@ -1,3 +1,4 @@
+import { Settings } from 'luxon'
 import { describe, expect, it } from 'vitest'
 import { clampCivilTimelineInspectionInstant, formatCivilTimelineInstant, timelineFraction } from './civilTimeline'
 import { createHorizonProfile, getHorizonDay, nextHorizonChange } from './horizon'
@@ -110,6 +111,28 @@ describe('daily direct sun', () => {
     }])
     expect(formatCivilTimelineInstant(day.timeline, day.timeline.start)).toBe('01:00')
     expect(formatCivilTimelineInstant(day.timeline, day.timeline.end)).toBe('00:00')
+  })
+
+  describe.each([
+    ['America/Havana', '2026-10-31', '2026-11-01', '2026-11-01T04:00:00Z'],
+    ['Atlantic/Azores', '2026-10-24', '2026-10-25', '2026-10-25T00:00:00Z'],
+  ])('repeated midnight in %s', (timezone, previousDate, dayDate, firstMidnight) => {
+    it.each(['2026-06-26', '2026-12-26'])('joins consecutive days when run on %s', (runDate) => {
+      const originalNow = Settings.now
+      try {
+        Settings.now = () => Date.parse(runDate + 'T12:00:00Z')
+        Settings.resetCaches()
+        const station = { ...site, timezone }
+        const previous = getHorizonDay(station, previousDate, flat, () => point(180, 1))
+        const day = getHorizonDay(station, dayDate, flat, () => point(180, 1))
+        expect(day.directMinutes).toBe(1500)
+        expect(day.timeline.start).toEqual(new Date(firstMidnight))
+        expect(previous.timeline.end).toEqual(day.timeline.start)
+      } finally {
+        Settings.now = originalNow
+        Settings.resetCaches()
+      }
+    })
   })
 
   it('keeps the two autumn 02:30 instants distinct', () => {
