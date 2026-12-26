@@ -1,3 +1,7 @@
+import { getHorizonDay, getHorizonObservation } from './astronomy/horizon'
+import { HorizonEditor } from './components/HorizonEditor'
+import { HorizonWindows } from './components/HorizonWindows'
+import { useHorizon } from './locations/useHorizon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
 import { getAltitudeCrossings } from './astronomy/altitudeCrossings'
@@ -35,6 +39,7 @@ type TimeMode = 'live' | 'inspect'
 
 function App() {
   const { activeLocation: location } = useLocations()
+  const horizon = useHorizon(location)
   const initialNow = DateTime.now().setZone(location.timezone)
   const initialDate = initialNow.toISODate() ?? ''
   const [now, setNow] = useState(() => new Date())
@@ -60,12 +65,14 @@ function App() {
     if (timeMode === 'live' && todaySelectedDate !== today) setTodaySelectedDate(today)
   }, [timeMode, todaySelectedDate, today])
   const events = useMemo(() => getSunEvents(location, observationDate), [location, observationDate])
-  const timeline = useMemo(() => createCivilDayTimeline(location, observationDate), [location, observationDate])
+  const visibility = useMemo(() => getHorizonDay(location, observationDate, horizon.profile), [location, observationDate, horizon.profile])
+  const { timeline } = visibility
   const clampedInspectedInstant = useMemo(() => clampCivilTimelineInspectionInstant(timeline, inspectedInstant), [timeline, inspectedInstant])
   const effectiveInstant = isLive ? now : clampedInspectedInstant
   const profile = useMemo(() => getDayProfile(location, observationDate), [location, observationDate])
   const hourly = useMemo(() => getHourlySummary(location, observationDate), [location, observationDate])
   const position = useMemo(() => getSunPosition(location, effectiveInstant), [location, effectiveInstant])
+  const observation = getHorizonObservation(position, horizon.profile)
   const rate = useMemo(() => getSunRate(location, effectiveInstant), [location, effectiveInstant])
   const maximum = useMemo(() => getSolarMaximum(location, events.solarNoon), [location, events.solarNoon])
   const todayYear = Number(observationDate.slice(0, 4))
@@ -108,8 +115,8 @@ function App() {
     setTimeMode('inspect')
   }
   const returnToNow = () => { const current = new Date(); setNow(current); setTodaySelectedDate(DateTime.fromJSDate(current, { zone: location.timezone }).toISODate()!); setInspectedInstant(current); setTimeMode('live') }
-  const inspectDay = (date: string) => {
-    const transition = createInspectDayTransition(location, date, getSunEvents(location, date).solarNoon)
+  const inspectDay = (date: string, instant?: Date) => {
+    const transition = createInspectDayTransition(location, date, instant ?? getSunEvents(location, date).solarNoon)
     setTodaySelectedDate(transition.selectedDate)
     setInspectedInstant(transition.inspectedInstant)
     setTimeMode(transition.timeMode)
@@ -132,9 +139,15 @@ function App() {
     <section className="location-bar"><div className="station-details"><span className="section-kicker">Active station</span><LocationSelector/><span>{Math.abs(location.latitude).toFixed(4)}° {location.latitude >= 0 ? 'N' : 'S'}, {Math.abs(location.longitude).toFixed(4)}° {location.longitude >= 0 ? 'E' : 'W'} · {location.elevationMeters === null ? 'elevation —' : `${location.elevationMeters} m`}</span></div><div className="local-clock"><span>{location.timezone}</span><strong>{localNow.toFormat('HH:mm:ss')}</strong><span>{localNow.toFormat('cccc, dd LLL yyyy · ZZZZ')}</span></div></section>
 
     {view === 'year' && <YearView location={location} selectedDate={yearSelectedDate} onDateChange={setYearSelectedDate} onInspectDay={inspectDay} data={yearData}/>}
-    {view === 'compare' && <CompareView location={location} dates={compareDates} onDatesChange={setCompareDates} onInspectDate={inspectDay} data={compareData} seasons={todayYearData.seasons} today={today}/>}
+    {view === 'compare' && <CompareView horizon={horizon.profile} preview={!!horizon.draft?.preview} location={location} dates={compareDates} onDatesChange={setCompareDates} onInspectDate={inspectDay} data={compareData} seasons={todayYearData.seasons} today={today}/>}
     {view === 'today' && <div className="mode-view today-view">
-      <div ref={todayExplorerAnchorRef}><TimeExplorer timeline={timeline} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/></div>
+      <div ref={todayExplorerAnchorRef}><TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/></div>
+      <section className="panel horizon-panel">
+        <span className="section-kicker" role="status">{horizon.draft?.preview ? 'Unsaved preview' : 'Local horizon'} · {location.name}</span>
+        <h2>Direct sun</h2>
+        <HorizonEditor horizon={horizon} />
+        <HorizonWindows day={visibility} observation={observation} onInspect={inspect} />
+      </section>
       <div ref={todayYearAnchorRef}><TodayYearScrubber location={location} selectedDate={observationDate} currentDate={today} data={todayYearData} onDateChange={inspectDatePreservingWallClock} onScrubStart={beginYearScrub} onScrubEnd={endYearScrub}/></div>
       {(showCompactTodayExplorer || showCompactTodayYearPosition) && <aside className="explorer-dock today-observatory-dock" aria-label="Compact TODAY observatory controls">
         {showCompactTodayExplorer && <CompactTimeExplorer timeline={timeline} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/>}
@@ -148,7 +161,7 @@ function App() {
           </section>
           <section className="seasonal-readout today-seasonal"><div><span>Daylight vs yesterday</span><strong className={(selectedYearDay.dayLengthChangeSeconds ?? 0) >= 0 ? 'positive' : 'negative'}>{formatSignedDuration(selectedYearDay.dayLengthChangeSeconds)}</strong><small>{formatSignedRate(selectedYearDay.dayLengthChangeSeconds)}</small></div><div><span>Sunrise shift</span><strong>{formatSignedRate(selectedYearDay.sunriseChangeSeconds?.absoluteSolar ?? null)}</strong><small>clock {formatSignedDuration(selectedYearDay.sunriseChangeSeconds?.localClock ?? null)}</small></div><div><span>Sunset shift</span><strong>{formatSignedRate(selectedYearDay.sunsetChangeSeconds?.absoluteSolar ?? null)}</strong><small>clock {formatSignedDuration(selectedYearDay.sunsetChangeSeconds?.localClock ?? null)}</small></div><div><span>Maximum altitude</span><strong>{formatSignedDegrees(selectedYearDay.maximumAltitudeChangeDeg, 2, '°/day')}</strong></div><div><span>From summer solstice</span><strong>{formatSignedDuration(selectedYearDay.seasonalContext.daylightFromSummerSolsticeSeconds)}</strong></div><div><span>From winter solstice</span><strong>{formatSignedDuration(selectedYearDay.seasonalContext.daylightFromWinterSolsticeSeconds)}</strong></div></section>
         </div>
-        <SunPath location={location} date={observationDate} instant={effectiveInstant} onInspect={inspect}/>
+        <SunPath observation={observation} location={location} date={observationDate} onInspect={inspect}/>
       </div>
       <section className="panel chart-panel"><div className="panel-heading"><div><span className="section-kicker">Daily arc · drag to inspect</span><h2>Solar altitude</h2></div><span className="date-caption">{DateTime.fromISO(observationDate).toFormat('dd LLL yyyy')}</span></div><AltitudeChart location={location} date={observationDate} samples={profile} events={events} instant={effectiveInstant} onInspect={inspect}/></section>
       <section className="lower-grid"><article className="panel events-panel"><div className="panel-heading"><div><span className="section-kicker">Light thresholds</span><h2>Day events</h2></div></div><div className="events-list">{eventRows.map(([label, event]) => { const selected = Boolean(event && Math.abs(event.getTime() - effectiveInstant.getTime()) <= 1_000); return <div key={label} className={label === 'Solar noon' ? 'solar-noon-row' : ''}><span>{label}</span>{event ? <button className={`data-target ${selected ? 'selected' : ''}`} aria-pressed={selected} aria-label={`Inspect ${label} at ${formatClock(event, location.timezone)}`} onClick={() => inspect(event)}>{formatClock(event, location.timezone)}</button> : <strong>—</strong>}</div> })}</div></article><AltitudeMilestones location={location} crossings={crossings} now={effectiveInstant} observationLabel={isLive ? 'Live' : 'Inspected time'} altitudeRateDegPerMinute={rate.altitudeDegPerMinute} onInspect={inspect}/></section>
