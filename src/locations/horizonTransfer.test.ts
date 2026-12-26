@@ -18,6 +18,9 @@ it('transfers only station geometry and angles across local IDs and preserves in
   expect(JSON.parse(text)).toEqual({ version: 1, station, points: profile.points })
   const imported = await read(text)
   expect(imported.points).toEqual(profile.points)
+  for (const [bearing, altitude] of [[270, 0], [315, 7.5], [0, 15], [45, 22.5], [135, 13.5]]) {
+    expect(imported.altitudeAt(bearing)).toBeCloseTo(altitude)
+  }
   for (const bearing of [0, 45, 93.5, 270, 359]) {
     expect(imported.altitudeAt(bearing)).toBe(profile.altitudeAt(bearing))
   }
@@ -70,6 +73,8 @@ it('rejects extra fields, missing fields, wrong types, versions and invalid stat
 it('applies the existing point limits, including north wraparound and non-finite angles', async () => {
   const points = Array.from({ length: 360 }, (_, azimuthDeg) => ({ azimuthDeg, altitudeDeg: 0 }))
   expect((await read(JSON.stringify({ ...documentV1, points }))).points).toHaveLength(360)
+  const tooMany = Array.from({ length: 361 }, (_, i) => ({ azimuthDeg: i / 2, altitudeDeg: 0 }))
+  await expect(read(JSON.stringify({ ...documentV1, points: tooMany }))).rejects.toThrow(/360 horizon points/)
   const north360 = { ...north, azimuthDeg: 360 }
   for (const invalid of [[...points, north360], [north, north360], [{ ...north, altitudeDeg: 91 }], [{ ...north, azimuthDeg: -1 }]]) {
     await expect(read(JSON.stringify({ ...documentV1, points: invalid }))).rejects.toThrow()

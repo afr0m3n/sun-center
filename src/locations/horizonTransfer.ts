@@ -76,3 +76,16 @@ export async function readHorizonFile(file: Blob, location: Location): Promise<H
   }
   return parseHorizon(text, location)
 }
+
+export function downloadHorizon(location: Location, profile: HorizonProfile) {
+  const blob = new Blob([serializeHorizon(location, profile)], { type: 'application/json' })
+  const link = document.createElement('a')
+  link.download = 'sun-center-horizon.json'
+  link.href = URL.createObjectURL(blob)
+  try {
+    link.click()
+  } finally {
+    // Let the browser start the download before releasing the file.
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+}
