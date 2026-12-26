@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createCivilDayTimeline } from './civilTimeline'
+import * as horizon from './horizon'
 import { defaultAvailability, getHorizonAvailability, type AvailabilityFilter } from './horizonAvailability'
-import type { HorizonWeek } from './horizonWeek'
+import { getHorizonWeek, type HorizonWeek } from './horizonWeek'
 
 const station = {
   id: 'test', name: 'Balcony', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague',
@@ -143,6 +144,31 @@ describe('availability against a UTC minute reference', () => {
     })
     expect(getHorizonAvailability(week, { ...range, weekdays: [3] }).best).toBeNull()
   })
+})
+
+it('filters a 360-point skyline without resampling or combining short stretches', () => {
+  const skyline = horizon.createHorizonProfile(Array.from({ length: 360 }, (_, azimuthDeg) => ({
+    azimuthDeg, altitudeDeg: (azimuthDeg * 17) % 70,
+  })))
+  const calls = vi.spyOn(horizon, 'getHorizonDay')
+  try {
+    const week = getHorizonWeek(station, '2026-06-21', skyline)
+    expect(calls).toHaveBeenCalledTimes(7)
+    const afterWork: AvailabilityFilter = { ...custom, weekdays: [1, 2, 3, 4, 5] }
+    const unrestricted = getHorizonAvailability(week, afterWork)
+    expect(unrestricted.days.map(day => day.available && day.intersections.length)).toEqual([0, 7, 7, 7, 7, 7, 0])
+    for (const day of unrestricted.days.slice(1, 6)) {
+      if (!day.available) throw new Error(day.date)
+      expect(day.eligibleTotalMs).toBeGreaterThan(60 * minute)
+    }
+    const filtered = getHorizonAvailability(week, afterWork, 30)
+    expect(filtered.best).toBeNull()
+    expect(filtered.days.every(day => day.available && day.eligibleTotalMs === 0)).toBe(true)
+    expect(getHorizonAvailability(week).best).toEqual(week.best)
+    expect(calls).toHaveBeenCalledTimes(7)
+  } finally {
+    calls.mockRestore()
+  }
 })
 
 describe('continuous sunlight and exact boundaries', () => {
