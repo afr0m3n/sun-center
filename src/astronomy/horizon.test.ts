@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCivilTimelineInstant } from './civilTimeline'
+import { clampCivilTimelineInspectionInstant, formatCivilTimelineInstant, timelineFraction } from './civilTimeline'
 import { createHorizonProfile, getHorizonDay, nextHorizonChange } from './horizon'
 import { getSunPosition } from './sunPosition'
 import type { Location } from './types'
@@ -71,6 +71,28 @@ describe('daily direct sun', () => {
     }
   })
 
+  it('ignores a tangent halfway through a bracket before a crossing at 25 s', () => {
+    const day = getHorizonDay(site, date, createHorizonProfile([point(0, 10)]), (_, instant) => {
+      const t = Math.min(30, (instant.getTime() - midnight) / 1000)
+      return point(0, 10 + (25 - t) * (t - 15) ** 2 / 1000)
+    })
+    expect(day.transitions).toEqual([{ instant: new Date(midnight + 25000), enteringSun: false }])
+  })
+
+  it('handles edge touches, sustained equality, night and a last-second crossing', () => {
+    const profile = createHorizonProfile([point(0, 15)])
+    const path = (height: (ms: number) => number) =>
+      getHorizonDay(site, date, profile, (_, t) => point(0, height(t.getTime() - midnight)))
+    const edges = path(ms => ms === 0 || ms === 86399999 ? 15 : 16)
+    expect(edges.transitions).toEqual([])
+    expect(edges.directMinutes).toBe(1440)
+    expect(path(() => 15)).toMatchObject({ windows: [], shadedMinutes: 1440 })
+    expect(path(() => -1)).toMatchObject({ windows: [], shadedMinutes: 0 })
+    const last = path(ms => ms < 86399500 ? 16 : 14)
+    expect(clampCivilTimelineInspectionInstant(last.timeline, last.transitions[0].instant))
+      .toEqual(new Date(midnight + 86399500))
+  })
+
   it.each([['2026-03-29', 23], ['2026-10-25', 25]] as const)('uses elapsed hours on %s', (dayDate, hours) => {
     const day = getHorizonDay(site, dayDate, flat, () => point(180, 1))
     expect(day.directMinutes).toBe(hours * 60)
@@ -84,6 +106,7 @@ describe('daily direct sun', () => {
       point(0, t.getTime() >= start && t.getTime() < start + 3600000 ? 1 : -1))
     expect(day.transitions.map(({ instant }) => formatCivilTimelineInstant(day.timeline, instant)))
       .toEqual(['02:30 UTC+02:00', '02:30 UTC+01:00'])
+    expect(day.transitions.map(({ instant }) => timelineFraction(day.timeline, instant))).toEqual([0.1, 0.14])
     expect(day.directMinutes).toBe(60)
   })
 

@@ -96,9 +96,20 @@ export function getHorizonDay(
   const timeline = createCivilDayTimeline(location, date)
   const start = timeline.start.getTime()
   const end = timeline.end.getTime()
-  const sample = (ms: number) => {
+  const clearance = (ms: number) => {
     const { altitudeDeg, azimuthDeg } = positionAt(location, new Date(ms))
-    return { ms, daylight: altitudeDeg > 0, direct: altitudeDeg > profile.altitudeAt(azimuthDeg) }
+    return { daylight: altitudeDeg, direct: altitudeDeg - profile.altitudeAt(azimuthDeg) }
+  }
+  const sample = (ms: number) => {
+    const value = clearance(ms)
+    // Resolve a point contact even when bisection lands on it before a real
+    // crossing. Use only in-day neighbours, and keep plateaus in shade.
+    const above = (key: keyof typeof value) => value[key] > 0 || (
+      value[key] === 0 &&
+      (ms === start || clearance(ms - 1)[key] > 0) &&
+      (ms === end - 1 || clearance(ms + 1)[key] > 0)
+    )
+    return { ms, daylight: above('daylight'), direct: above('direct') }
   }
   const samples: ReturnType<typeof sample>[] = []
   for (let ms = start; ms < end - 1; ms += HORIZON_STEP_SECONDS * 1000) samples.push(sample(ms))
@@ -112,13 +123,7 @@ export function getHorizonDay(
       if (previous[key] !== current[key]) {
         const change = refineChange(previous.ms, current.ms, previous[key], (ms) => sample(ms)[key])
         if (current[key]) {
-          const last = result.at(-1)
-          if (last && change - last.end.getTime() === 1) {
-            open = last.start.getTime()
-            result.pop()
-          } else {
-            open = change
-          }
+          open = change
         } else {
           result.push({ start: new Date(open), end: new Date(change) })
         }

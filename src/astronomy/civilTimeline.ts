@@ -46,8 +46,9 @@ export function getCivilTimelineRangeState(timeline: CivilDayTimeline, instant: 
 
 export function clampCivilTimelineInspectionInstant(timeline: CivilDayTimeline, instant: Date): Date {
   const minimum = timeline.start.getTime()
-  const maximum = timeline.end.getTime() - 1_000
-  return new Date(Math.min(maximum, Math.max(minimum, instant.getTime())))
+  const end = timeline.end.getTime()
+  // Keep the last whole second as the fallback for out-of-day slider steps.
+  return new Date(instant.getTime() >= end ? end - 1_000 : Math.max(minimum, instant.getTime()))
 }
 
 export function timelineFraction(timeline: CivilDayTimeline, instant: Date): number {
