@@ -9,6 +9,7 @@ export function horizonKey(location: Location) {
 
 export interface HorizonRecord {
   profile: HorizonProfile
+  persisted?: boolean
   warning?: string
 }
 
@@ -23,7 +24,7 @@ export function readHorizon(key: string, storage: StorageAdapter | null): Horizo
   }
   if (raw === null) return { profile }
   try {
-    return { profile: createHorizonProfile(JSON.parse(raw)) }
+    return { profile: createHorizonProfile(JSON.parse(raw)), persisted: true }
   } catch {
     return { profile, warning: 'Invalid saved horizon. Using a flat horizon until you save or reset.' }
   }
@@ -33,7 +34,7 @@ export function writeHorizon(key: string, profile: HorizonProfile, storage: Stor
   try {
     if (storage) {
       storage.setItem(key, JSON.stringify(profile.points))
-      return { profile }
+      return { profile, persisted: true }
     }
   } catch {
     // Keep this revision in memory even if storage is full or access was revoked.

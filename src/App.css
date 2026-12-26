@@ -441,6 +441,15 @@ footer { font-size: .62rem; }
 .horizon-windows .data-target { margin: 0; font-size: .75rem; }
 .horizon-windows td { padding-block: 4px; }
 .horizon-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 470px), 1fr)); gap: 20px; }
+.horizon-transfer { border-block: 1px solid var(--border-control); line-height: 1.5; }
+.horizon-transfer .horizon-actions { margin-block: 8px; }
+.horizon-editor button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 420px) {
+  .horizon-editor .horizon-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .horizon-row button { grid-column: 1 / -1; }
+  .horizon-editor .horizon-row input { font-size: 1rem; }
+  .horizon-actions button { flex: 1 1 100%; }
+}
 .horizon-editor [role='alert'] { color: var(--warning); }
 .horizon-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px; max-width: 480px; margin-block: 10px; }
 .horizon-row label { display: grid; gap: 4px; font-size: .72rem; }
