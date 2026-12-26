@@ -1,22 +1,14 @@
-import { DateTime } from 'luxon'
 import {
   defaultScheduleFilter, getHorizonSchedule, scheduleDurations,
-  type HorizonSchedule as SearchResult, type ScheduleCandidate, type ScheduleDay, type ScheduleFilter,
+  type HorizonSchedule as SearchResult, type ScheduleCandidate, type ScheduleFilter,
 } from '../astronomy/horizonSchedule'
 import type { HorizonYear } from '../astronomy/horizonYear'
 import { months } from '../astronomy/horizonYearGrid'
+import { renderScheduleDay } from './ScheduleDayList'
+import { SeasonalSchedule, type SeasonalState } from './SeasonalSchedule'
 
 const weekdays = [1, 2, 3, 4, 5, 6, 7] as const
 const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const outcomes: Record<ScheduleDay['outcome'], string> = {
-  match: 'Match',
-  night: 'Night at start',
-  shaded: 'Shaded at start',
-  'short-window': 'Sun window too short',
-  'past-day': 'Would cross the end of the day',
-  'missing-time': 'Local time does not exist',
-  'unavailable-date': 'Local date unavailable',
-}
 const pageSize = 10
 
 export interface ScheduleState {
@@ -24,6 +16,7 @@ export interface ScheduleState {
   filter: ScheduleFilter
   result?: SearchResult
   candidate?: ScheduleCandidate
+  seasonal?: SeasonalState
   page: number
   show: 'All dates' | 'Matches' | 'Misses'
 }
@@ -60,7 +53,7 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
       <form noValidate onSubmit={event => {
         event.preventDefault()
         const result = getHorizonSchedule(year, filter)
-        onChange({ ...current, result, candidate: result.top[0] ?? result.candidates[0], page: 0, show: 'All dates' })
+        onChange({ expanded, filter, result, candidate: result.top[0] ?? result.candidates[0], page: 0, show: 'All dates' })
       }}>
         <div className="sun-controls">
           {(['from', 'to'] as const).map(key => <label key={key}>{key === 'from' ? 'First date' : 'Last date'}
@@ -107,6 +100,8 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
             {result.top.map(item => <button key={item.time} aria-pressed={candidate === item}
               onClick={() => select(item)}>{item.time} · {item.matches}/{item.selected}</button>)}
           </div>
+          <SeasonalSchedule result={result} state={current.seasonal} timezone={year.timezone}
+            onChange={seasonal => onChange({ ...current, seasonal })} onInspectDay={onInspectDay} />
         </> : <p>No start matches the requested duration on any selected date.</p>}
         <div className="sun-controls">
           <label>Compare any start
@@ -144,28 +139,10 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
         </div>
         <ul className="schedule-days">
           {dates.slice(page * pageSize, (page + 1) * pageSize).map(day => <li key={day.date}>
-            <strong>{day.date} · {outcomes[day.outcome]} · {elapsed(day.achievedMs)}</strong>
-            {day.occurrences.map(item => {
-              const offset = DateTime.fromJSDate(item.instant, { zone: year.timezone }).toFormat('ZZ')
-              const label = `${candidate.time} UTC${offset}`
-              return <div key={+item.instant} className="sun-controls">
-                {day.occurrences.length > 1 && <span>
-                  {day.preferred === item && 'Preferred · '}{outcomes[item.outcome]} · {elapsed(item.achievedMs)}
-                </span>}
-                <button aria-label={`Inspect ${day.date} ${label} in Today`}
-                  onClick={() => onInspectDay(day.date, item.instant)}>Inspect {label}</button>
-              </div>
-            })}
+            {renderScheduleDay(day, candidate.time, year.timezone, onInspectDay)}
           </li>)}
         </ul>
       </>}
     </>}
   </section>
-}
-
-// Keep a near miss distinct from a full minute, even at a 1 ms boundary.
-function elapsed(ms: number) {
-  const minutes = Math.floor(ms / 60_000)
-  const seconds = ms % 60_000 / 1000
-  return seconds ? `${minutes} min ${seconds} s` : `${minutes} min`
 }

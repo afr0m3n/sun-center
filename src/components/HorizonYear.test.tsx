@@ -6,6 +6,7 @@ import { createHorizonProfile } from '../astronomy/horizon'
 import { defaultScheduleFilter, getHorizonSchedule } from '../astronomy/horizonSchedule'
 import { getHorizonYearDay, type HorizonYear as Year } from '../astronomy/horizonYear'
 import type { YearRequest, YearUpdate } from '../astronomy/horizonYearRunner'
+import { getSeasonalSchedule } from '../astronomy/seasonalSchedule'
 import type { Location } from '../astronomy/types'
 import { HorizonYear, type YearController } from './HorizonYear'
 import { useHorizonYear } from './useHorizonYear'
@@ -273,6 +274,39 @@ it('retains the submitted planner across Today and clears it on a simultaneous s
     expect(ui.runs).toHaveLength(2)
     expect(ui.read().schedule).toBeUndefined()
     expect(markup(ui.read())).not.toContain('Inspect')
+  } finally {
+    await ui.unmount()
+  }
+})
+
+it('keeps the seasonal choice across Today and rejects stale plans after a preview change', async () => {
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    const [old] = ui.runs
+    await ui.render({ preview: true })
+    const active = ui.runs[1]
+    await active.emit({ status: 'ready', result })
+    const filter = defaultScheduleFilter(2026)
+    const search = getHorizonSchedule(result, filter)
+    const comparison = getSeasonalSchedule(search)!
+    const schedule = {
+      expanded: true, filter, result: search, candidate: search.top[0], page: 0, show: 'All dates' as const,
+      seasonal: { comparison, expanded: true, limit: 1 as const, show: 'lost' as const, page: 0 },
+    }
+    const { setSchedule } = ui.read()
+    await act(async () => setSchedule(schedule))
+    await ui.render({ preview: true, visible: false })
+    await old.emit({ status: 'ready', result })
+    await ui.render({ preview: true })
+    expect(ui.runs).toHaveLength(2)
+    expect(ui.read().schedule?.seasonal).toBe(schedule.seasonal)
+    expect(markup(ui.read())).toContain('No seasonal dates to show.')
+    await ui.render()
+    await act(async () => setSchedule(schedule))
+    expect(ui.read().schedule).toBeUndefined()
+    expect(markup(ui.read())).not.toContain('Seasonal sun plan')
   } finally {
     await ui.unmount()
   }
