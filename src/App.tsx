@@ -1,8 +1,9 @@
 import { getHorizonDay, getHorizonObservation } from './astronomy/horizon'
 import { HorizonEditor } from './components/HorizonEditor'
+import { HorizonWeek } from './components/HorizonWeek'
 import { HorizonWindows } from './components/HorizonWindows'
 import { useHorizon } from './locations/useHorizon'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DateTime } from 'luxon'
 import { getAltitudeCrossings } from './astronomy/altitudeCrossings'
 import { clampCivilTimelineInspectionInstant, createCivilDayTimeline } from './astronomy/civilTimeline'
@@ -50,6 +51,11 @@ function App() {
   const [view, setView] = useState<ViewMode>('today')
   const [compareDates, setCompareDates] = useState([initialDate, initialNow.minus({ months: 1 }).toISODate() ?? initialDate])
   const { anchorRef: todayExplorerAnchorRef, visible: showCompactTodayExplorer } = useStickyExplorer()
+  const explorerRef = useRef<HTMLDivElement>(null)
+  const attachExplorer = useCallback((node: HTMLDivElement | null) => {
+    explorerRef.current = node
+    todayExplorerAnchorRef(node)
+  }, [todayExplorerAnchorRef])
   const { anchorRef: todayYearAnchorRef, visible: showCompactTodayYearPosition } = useStickyExplorer()
   const yearScrubSessionRef = useRef<WallClockScrubSession | null>(null)
 
@@ -115,13 +121,17 @@ function App() {
     setTimeMode('inspect')
   }
   const returnToNow = () => { const current = new Date(); setNow(current); setTodaySelectedDate(DateTime.fromJSDate(current, { zone: location.timezone }).toISODate()!); setInspectedInstant(current); setTimeMode('live') }
-  const inspectDay = (date: string, instant?: Date) => {
+  const inspectDay = useCallback((date: string, instant?: Date) => {
     const transition = createInspectDayTransition(location, date, instant ?? getSunEvents(location, date).solarNoon)
     setTodaySelectedDate(transition.selectedDate)
     setInspectedInstant(transition.inspectedInstant)
     setTimeMode(transition.timeMode)
     setView(transition.view)
-  }
+  }, [location])
+  const inspectWeekWindow = useCallback((date: string, instant: Date) => {
+    inspectDay(date, instant)
+    explorerRef.current?.focus()
+  }, [inspectDay])
 
   const repeatedHours = new Set(hourly.filter((sample, index) => hourly.findIndex((candidate) => candidate.hour === sample.hour) !== index).map((sample) => sample.hour))
   const formatHourlyLabel = (sample: (typeof hourly)[number]) => repeatedHours.has(sample.hour) ? `${sample.hour} UTC${sample.utcOffset}` : sample.hour
@@ -141,12 +151,13 @@ function App() {
     {view === 'year' && <YearView location={location} selectedDate={yearSelectedDate} onDateChange={setYearSelectedDate} onInspectDay={inspectDay} data={yearData}/>}
     {view === 'compare' && <CompareView horizon={horizon.profile} preview={!!horizon.draft?.preview} location={location} dates={compareDates} onDatesChange={setCompareDates} onInspectDate={inspectDay} data={compareData} seasons={todayYearData.seasons} today={today}/>}
     {view === 'today' && <div className="mode-view today-view">
-      <div ref={todayExplorerAnchorRef}><TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/></div>
+      <div ref={attachExplorer} tabIndex={-1} className="today-explorer"><TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/></div>
       <section className="panel horizon-panel">
         <span className="section-kicker" role="status">{horizon.draft?.preview ? 'Unsaved preview' : 'Local horizon'} · {location.name}</span>
         <h2>Direct sun</h2>
         <HorizonEditor horizon={horizon} />
         <HorizonWindows day={visibility} observation={observation} onInspect={inspect} />
+        <HorizonWeek location={location} profile={horizon.profile} firstDay={visibility} onInspectDay={inspectWeekWindow} />
       </section>
       <div ref={todayYearAnchorRef}><TodayYearScrubber location={location} selectedDate={observationDate} currentDate={today} data={todayYearData} onDateChange={inspectDatePreservingWallClock} onScrubStart={beginYearScrub} onScrubEnd={endYearScrub}/></div>
       {(showCompactTodayExplorer || showCompactTodayYearPosition) && <aside className="explorer-dock today-observatory-dock" aria-label="Compact TODAY observatory controls">
