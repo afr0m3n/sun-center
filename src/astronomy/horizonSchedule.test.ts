@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getSeasonalSchedule } from './seasonalSchedule'
 import { defaultScheduleFilter, getHorizonSchedule, type ScheduleFilter } from './horizonSchedule'
 import { createHorizonProfile } from './horizon'
 import { getHorizonYearDay, type HorizonYearDay } from './horizonYear'
@@ -255,5 +256,60 @@ describe('regular starts on the station calendar', () => {
     expect(winter.top).toEqual([])
     expect(winter.candidates).toHaveLength(96)
     expect(winter.candidates.every(item => item.days[0].outcome === 'night')).toBe(true)
+  })
+})
+
+describe('seasonal plans from completed regular searches', () => {
+  it('uses the sixth-ranked start for the last date despite five stronger fixed starts', () => {
+    const days = [
+      syntheticDay('2026-06-01', 480, 585),
+      syntheticDay('2026-06-02', 480, 585),
+      syntheticDay('2026-06-03', 555, 600),
+    ]
+    const result = getHorizonSchedule({ year: 2026, days }, { ...filter, latest: '09:15' })
+    expect(result.top.map(item => item.time)).toEqual(['08:00', '08:15', '08:30', '08:45', '09:00'])
+    const { plans } = getSeasonalSchedule(result)!
+    expect(plans.map(plan => plan.matches)).toEqual([2, 3, 3, 3])
+    expect(plans[1].days.map(day => day.time)).toEqual(['08:00', '08:00', '09:15'])
+  })
+
+  it('needs the final millisecond of a window to justify a change', () => {
+    const last = syntheticDay('2026-06-02', 495, 540)
+    const days = [syntheticDay('2026-06-01', 480, 525), last]
+    const solve = () => getSeasonalSchedule(getHorizonSchedule({ year: 2026, days }, filter))!.plans[1]
+    expect(solve()).toMatchObject({ matches: 2, changes: 1, netGain: 1 })
+    last.windows[0].end.setTime(+last.windows[0].end - 1)
+    last.directMs--
+    expect(solve()).toMatchObject({ matches: 1, changes: 0, netGain: 0 })
+  })
+
+  it('skips weekdays across leap day and improves after a plateau at two changes', () => {
+    const dates = ['2028-02-26', '2028-02-27', '2028-02-28', '2028-02-29', '2028-03-01',
+      '2028-03-02', '2028-03-03', '2028-03-04', '2028-03-05']
+    const days = dates.map((date, i) => {
+      const start = i === 0 || i === 7 ? 480 : 495
+      return syntheticDay(date, start, start + 45)
+    })
+    const result = getHorizonSchedule({ year: 2028, days }, defaultScheduleFilter(2028))
+    const { plans } = getSeasonalSchedule(result)!
+    expect(plans.map(plan => plan.matches)).toEqual([2, 3, 3, 4])
+    expect(plans[2].blocks).toEqual(plans[1].blocks)
+    expect(plans[2].blocks).toEqual([
+      { time: '08:00', from: '2028-02-26', to: '2028-02-26', selected: 1, matches: 1 },
+      { time: '08:15', from: '2028-02-27', to: '2028-03-05', selected: 3, matches: 2 },
+    ])
+    expect(plans[3].days.map(day => day.seasonal.date)).toEqual(['2028-02-26', '2028-02-27', '2028-03-04', '2028-03-05'])
+  })
+
+  it('can change on February 29 and return on March 1', () => {
+    const days = [
+      syntheticDay('2028-02-28', 480, 525), syntheticDay('2028-02-29', 495, 540), syntheticDay('2028-03-01', 480, 525),
+    ]
+    const result = getHorizonSchedule({ year: 2028, days }, {
+      ...filter, from: '2028-02-28', to: '2028-03-01',
+    })
+    expect(getSeasonalSchedule(result)!.plans[2].blocks).toMatchObject([
+      { from: '2028-02-28', time: '08:00' }, { from: '2028-02-29', time: '08:15' }, { from: '2028-03-01', time: '08:00' },
+    ])
   })
 })
