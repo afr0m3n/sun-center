@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { formatCivilTimelineInstant } from './civilTimeline'
+import { createHorizonProfile, getHorizonDay, nextHorizonChange } from './horizon'
+import { getSunPosition } from './sunPosition'
+import type { Location } from './types'
+
+const site: Location = {
+  id: 'test', name: 'Garden', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague',
+}
+const date = '2026-06-21'
+const midnight = Date.parse('2026-06-20T22:00:00Z')
+const point = (azimuthDeg: number, altitudeDeg: number) => ({ azimuthDeg, altitudeDeg })
+const flat = createHorizonProfile([])
+
+describe('horizon profile', () => {
+  it('sorts a copy and interpolates across north', () => {
+    const input = [point(2, 20), point(358, 4), point(180, 0)]
+    const profile = createHorizonProfile(input)
+    expect(input[1].azimuthDeg).toBe(358)
+    expect(profile.points.map((p) => p.azimuthDeg)).toEqual([2, 180, 358])
+    expect([359, 0, 1, 360].map(profile.altitudeAt)).toEqual([8, 12, 16, 12])
+    expect(profile.altitudeAt(180)).toBe(0)
+  })
+
+  it('defaults to zero and treats one point as a constant', () => {
+    expect(flat.altitudeAt(90)).toBe(0)
+    const constant = createHorizonProfile([point(360, 12)])
+    expect(constant.points).toEqual([point(0, 12)])
+    expect(constant.altitudeAt(270)).toBe(12)
+  })
+
+  it('rejects duplicate bearings, malformed data and out-of-range values', () => {
+    const full = Array.from({ length: 360 }, (_, i) => point(i, 90))
+    expect(createHorizonProfile(full).points).toHaveLength(360)
+    for (const invalid of [
+      null, [null], [point(0, 1), point(360, 2)], [point(3, 5), point(3, 5)],
+      [point(-1, 0)], [point(361, 0)], [point(0, -1)], [point(0, 91)],
+      [point(NaN, 0)], [point(0, Infinity)], [...full, point(0.5, 0)],
+    ]) expect(() => createHorizonProfile(invalid)).toThrow()
+  })
+})
+
+describe('daily direct sun', () => {
+  it('refines four crossings between samples and clips both outer windows at midnight', () => {
+    const profile = createHorizonProfile([point(0, 0), point(90, 30), point(180, 0), point(270, 30)])
+    // One revolution per day. Each slope takes 720 seconds per degree of height.
+    const day = getHorizonDay(site, date, profile, (_, t) => point((t.getTime() - midnight) / 240_000, 10.01))
+    const offset = 720 * 10.01
+    const roots = [offset, 43200 - offset, 43200 + offset, 86400 - offset]
+    expect(day.transitions.map((change) => change.enteringSun)).toEqual([false, true, false, true])
+    day.transitions.forEach(({ instant }, i) => {
+      expect(Math.abs(instant.getTime() - midnight - roots[i] * 1000)).toBeLessThanOrEqual(1)
+    })
+    expect(day.windows).toHaveLength(3)
+    expect(day.windows[0].start).toEqual(day.timeline.start)
+    expect(day.windows[2].end).toEqual(day.timeline.end)
+    expect(day.directMinutes).toBeCloseTo(4 * offset / 60, 4)
+    expect(day.shadedMinutes).toBeCloseTo(1440 - 4 * offset / 60, 4)
+    expect(nextHorizonChange(day, day.windows[0].end)).toEqual(day.transitions[1])
+    expect(nextHorizonChange(day, day.windows[2].start)).toBeNull()
+  })
+
+  it('neither opens nor splits a window for an isolated touch on a sample', () => {
+    const profile = createHorizonProfile([point(0, 30)])
+    for (const sign of [-1, 1]) {
+      const day = getHorizonDay(site, date, profile, (_, t) =>
+        point(0, 30 + sign * Math.min(1, Math.abs(t.getTime() - midnight - 3600000) / 60000)))
+      expect(day.transitions).toEqual([])
+      expect(day.windows).toHaveLength(sign > 0 ? 1 : 0)
+      expect(day.directMinutes).toBe(sign > 0 ? 1440 : 0)
+    }
+  })
+
+  it.each([['2026-03-29', 23], ['2026-10-25', 25]] as const)('uses elapsed hours on %s', (dayDate, hours) => {
+    const day = getHorizonDay(site, dayDate, flat, () => point(180, 1))
+    expect(day.directMinutes).toBe(hours * 60)
+    expect(day.shadedMinutes).toBe(0)
+    expect(day.transitions).toEqual([])
+  })
+
+  it('keeps the two autumn 02:30 instants distinct', () => {
+    const start = Date.parse('2026-10-25T00:30:00Z')
+    const day = getHorizonDay(site, '2026-10-25', flat, (_, t) =>
+      point(0, t.getTime() >= start && t.getTime() < start + 3600000 ? 1 : -1))
+    expect(day.transitions.map(({ instant }) => formatCivilTimelineInstant(day.timeline, instant)))
+      .toEqual(['02:30 UTC+02:00', '02:30 UTC+01:00'])
+    expect(day.directMinutes).toBe(60)
+  })
+
+  it('matches finer midpoint sums for both direct sun and above-zero shade', () => {
+    const covered = getHorizonDay(site, date, createHorizonProfile([point(0, 90)]))
+    const partial = getHorizonDay(site, date, createHorizonProfile([point(0, 20)]))
+    expect(covered.windows).toEqual([])
+    expect(covered.directMinutes).toBe(0)
+    expect(partial.windows).toHaveLength(1)
+    let daylightSeconds = 0
+    let directSeconds = 0
+    for (let seconds = 2.5; seconds < 86400; seconds += 5) {
+      const { altitudeDeg } = getSunPosition(site, new Date(midnight + seconds * 1000))
+      if (altitudeDeg > 0) daylightSeconds += 5
+      if (altitudeDeg > 20) directSeconds += 5
+    }
+    // Each of the two edges per threshold can cost half a 5 s bin, plus 1 ms refinement.
+    const tolerance = 2 * (2.5 + 0.001)
+    expect(Math.abs(covered.shadedMinutes * 60 - daylightSeconds)).toBeLessThanOrEqual(tolerance)
+    expect(Math.abs(partial.directMinutes * 60 - directSeconds)).toBeLessThanOrEqual(tolerance)
+    expect(Math.abs(partial.shadedMinutes * 60 - (daylightSeconds - directSeconds))).toBeLessThanOrEqual(2 * tolerance)
+  })
+})
