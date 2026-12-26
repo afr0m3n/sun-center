@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createHorizonProfile } from '../astronomy/horizon'
+import { defaultScheduleFilter, getHorizonSchedule } from '../astronomy/horizonSchedule'
 import { getHorizonYearDay, type HorizonYear as Year } from '../astronomy/horizonYear'
 import type { YearRequest, YearUpdate } from '../astronomy/horizonYearRunner'
 import type { Location } from '../astronomy/types'
@@ -19,7 +20,7 @@ const result: Year = {
 function markup(options: Partial<YearController> = {}, date = days[1].date) {
   const controller: YearController = {
     expanded: true, preview: true, time: '02:30', update: { status: 'ready', result },
-    setExpanded: vi.fn(), setTime: vi.fn(), retry: vi.fn(), ...options,
+    schedule: undefined, setSchedule: vi.fn(), setExpanded: vi.fn(), setTime: vi.fn(), retry: vi.fn(), ...options,
   }
   return renderToStaticMarkup(<HorizonYear controller={controller} station={station.name}
     selectedDate={date} onDateChange={vi.fn()} onInspectDay={vi.fn()} />)
@@ -237,6 +238,40 @@ it('discards preview Inspect targets during a reset and after a failed recalcula
     await act(async () => ui.runs[1].onerror())
     await ui.runs[0].emit({ status: 'ready', result })
     expect(markup(ui.read())).toContain('Retry')
+    expect(markup(ui.read())).not.toContain('Inspect')
+  } finally {
+    await ui.unmount()
+  }
+})
+
+it('retains the submitted planner across Today and clears it on a simultaneous station and horizon change', async () => {
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    const [worker] = ui.runs
+    await worker.emit({ status: 'ready', result })
+    const filter = { ...defaultScheduleFilter(2026), earliest: '02:30', latest: '02:30' }
+    const search = getHorizonSchedule(result, filter)
+    const schedule = {
+      expanded: true, filter, result: search, candidate: search.candidates[0], page: 0, show: 'Misses' as const,
+    }
+    const { setSchedule } = ui.read()
+    await act(async () => setSchedule({ expanded: true, filter: defaultScheduleFilter(2026), page: 0, show: 'All dates' }))
+    await act(async () => setSchedule(schedule))
+    await ui.render({ visible: false })
+    await ui.render()
+    expect(ui.runs).toHaveLength(1)
+    expect(markup(ui.read())).toContain('Inspect 2026-10-25 02:30 UTC+01:00 in Today')
+    expect(ui.read().time).toBe('18:00')
+    await ui.render({
+      location: { ...station, id: 'b' }, preview: true,
+      horizon: createHorizonProfile([{ azimuthDeg: 90, altitudeDeg: 60 }]),
+    })
+    await worker.emit({ status: 'ready', result })
+    await act(async () => setSchedule(schedule))
+    expect(ui.runs).toHaveLength(2)
+    expect(ui.read().schedule).toBeUndefined()
     expect(markup(ui.read())).not.toContain('Inspect')
   } finally {
     await ui.unmount()

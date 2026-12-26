@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { formatDuration } from '../astronomy/formatting'
 import { defaultHorizonTime, directSunAtTime, horizonOccurrences, type HorizonYear as Year } from '../astronomy/horizonYear'
 import { months, states } from '../astronomy/horizonYearGrid'
+import { HorizonSchedule } from './HorizonSchedule'
 import { HorizonYearMap } from './HorizonYearMap'
 import type { useHorizonYear } from './useHorizonYear'
 
@@ -95,5 +96,6 @@ function YearReadout({ controller, year, selectedDate, onDateChange, onInspectDa
       </table>
       <p>Totals exclude unavailable dates. Blocked time counts only sunlight lost to obstacles above 0°.</p>
     </details>
+    <HorizonSchedule year={year} state={controller.schedule} onChange={controller.setSchedule} onInspectDay={onInspectDay} />
   </>
 }
