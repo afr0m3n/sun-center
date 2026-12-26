@@ -116,15 +116,25 @@ describe('daily direct sun', () => {
     expect(covered.windows).toEqual([])
     expect(covered.directMinutes).toBe(0)
     expect(partial.windows).toHaveLength(1)
+    const example = getHorizonDay(site, date, createHorizonProfile([
+      point(80, 0), point(100, 65), point(120, 0), point(240, 0), point(260, 65), point(280, 0),
+    ]))
+    expect(example.windows).toHaveLength(3)
+    let exampleSeconds = 0
     let daylightSeconds = 0
     let directSeconds = 0
     for (let seconds = 2.5; seconds < 86400; seconds += 5) {
-      const { altitudeDeg } = getSunPosition(site, new Date(midnight + seconds * 1000))
+      const { altitudeDeg, azimuthDeg } = getSunPosition(site, new Date(midnight + seconds * 1000))
+      // Independent triangular skyline, without using the profile interpolator.
+      const distance = Math.min(Math.abs(azimuthDeg - 100), Math.abs(azimuthDeg - 260))
+      if (altitudeDeg > Math.max(0, 65 * (1 - distance / 20))) exampleSeconds += 5
       if (altitudeDeg > 0) daylightSeconds += 5
       if (altitudeDeg > 20) directSeconds += 5
     }
     // Each of the two edges per threshold can cost half a 5 s bin, plus 1 ms refinement.
     const tolerance = 2 * (2.5 + 0.001)
+    expect(Math.abs(example.directMinutes * 60 - exampleSeconds)).toBeLessThanOrEqual(3 * tolerance)
+    expect(Math.abs(example.shadedMinutes * 60 - (daylightSeconds - exampleSeconds))).toBeLessThanOrEqual(4 * tolerance)
     expect(Math.abs(covered.shadedMinutes * 60 - daylightSeconds)).toBeLessThanOrEqual(tolerance)
     expect(Math.abs(partial.directMinutes * 60 - directSeconds)).toBeLessThanOrEqual(tolerance)
     expect(Math.abs(partial.shadedMinutes * 60 - (daylightSeconds - directSeconds))).toBeLessThanOrEqual(2 * tolerance)

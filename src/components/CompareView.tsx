@@ -1,3 +1,6 @@
+import { useMemo } from 'react'
+import { getHorizonDay, type HorizonProfile } from '../astronomy/horizon'
+import { HorizonWindows } from './HorizonWindows'
 import { DateTime } from 'luxon'
 import { getCivilDayBounds, localClockSeconds } from '../astronomy/civilTime'
 import { formatClock, formatDegrees, formatDuration, formatSignedDegrees, formatSignedDuration } from '../astronomy/formatting'
@@ -6,10 +9,12 @@ import { useChartViewWidth } from './useCompactChartLayout'
 
 const colors = ['var(--series-solar)', 'var(--series-summer)', 'var(--series-winter)', 'var(--series-coral)']
 interface CompareViewProps {
+  horizon: HorizonProfile
+  preview: boolean
   location: Location
   dates: string[]
   onDatesChange: (dates: string[]) => void
-  onInspectDate: (date: string) => void
+  onInspectDate: (date: string, instant?: Date) => void
   data: CompareDayData[]
   seasons: SeasonEvents
   today: string
@@ -41,7 +46,8 @@ function CompareChart({ location, data }: { location: Location; data: CompareDay
   </svg></div>
 }
 
-export function CompareView({ location, dates, onDatesChange, onInspectDate, data, seasons, today }: CompareViewProps) {
+export function CompareView({ horizon, preview, location, dates, onDatesChange, onInspectDate, data, seasons, today }: CompareViewProps) {
+  const visibility = useMemo(() => dates.map(date => getHorizonDay(location, date, horizon)), [dates, location, horizon])
   const presets: Array<[string, string]> = [
     ['Today', today],
     ['1 month ago', DateTime.fromISO(today, { zone: location.timezone }).minus({ months: 1 }).toISODate()!],
@@ -57,6 +63,14 @@ export function CompareView({ location, dates, onDatesChange, onInspectDate, dat
     <section className="compare-controls">
       {dates.map((date, index) => <div className="compare-date" key={index} style={{ borderColor: colors[index] }}><span>Series {index + 1}</span><input type="date" value={date} onChange={(event) => event.target.value && update(index, event.target.value)} /><button className="inspect-compare" onClick={() => onInspectDate(date)} aria-label={`Inspect ${date} in Today`}>Inspect</button><select aria-label={`Preset for series ${index + 1}`} value="" onChange={(event) => event.target.value && update(index, event.target.value)}><option value="">Choose preset…</option>{presets.map(([label, value]) => <option key={label} value={value}>{label}</option>)}</select>{dates.length > 2 && <button onClick={() => onDatesChange(dates.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>}</div>)}
       {dates.length < 4 && <button className="add-date" onClick={() => onDatesChange([...dates, presets.find(([, value]) => !dates.includes(value))?.[1] ?? today])}>+ Add date</button>}
+    </section>
+
+    <section className="panel horizon-panel">
+      <span className="section-kicker">{preview ? 'Horizon preview' : 'Local horizon'} · {location.timezone}</span>
+      <h2>Direct sun comparison</h2>
+      <div className="horizon-comparison">{visibility.map((day, index) =>
+        <HorizonWindows key={index} day={day} onInspect={time => onInspectDate(day.timeline.date, time)} />
+      )}</div>
     </section>
 
     <section className="panel chart-panel compare-panel"><div className="panel-heading"><div><span className="section-kicker">Normalized by actual elapsed civil-day duration</span><h2>Solar altitude overlay</h2></div><span className="chart-note">23h / 24h / 25h days remain distinct</span></div><CompareChart location={location} data={data} /><div className="chart-legend">{data.map((day, index) => <span key={day.date}><i style={{ background: colors[index] }} />{day.date} · {day.civilDayDurationSeconds / 3600}h</span>)}</div></section>

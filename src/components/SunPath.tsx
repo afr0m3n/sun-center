@@ -1,3 +1,4 @@
+import type { HorizonProfile } from '../astronomy/horizon'
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { DateTime } from 'luxon'
 import { createSunPath, getSeasonalPathDates, nearestPathSampleIndex, projectSkyPoint } from '../astronomy/sunPath'
@@ -5,7 +6,7 @@ import { getSunEvents } from '../astronomy/sunEvents'
 import { getSunPosition } from '../astronomy/sunPosition'
 import type { DaySample, Location } from '../astronomy/types'
 
-interface SunPathProps { location: Location; date: string; instant: Date; onInspect: (instant: Date) => void }
+interface SunPathProps { horizon: HorizonProfile; location: Location; date: string; instant: Date; onInspect: (instant: Date) => void }
 const size = 460
 const center = size / 2
 const radius = 190
@@ -15,7 +16,21 @@ function polyline(points: DaySample[]) {
   return points.map((point) => { const projected = projectSkyPoint(point.altitudeDeg, point.azimuthDeg, radius, center, center); return `${projected.x},${projected.y}` }).join(' ')
 }
 
-export function SunPath({ location, date, instant, onInspect }: SunPathProps) {
+// Include every measured vertex, even for obstacles narrower than a degree.
+function horizonMask(profile: HorizonProfile) {
+  if (!profile.points.some(point => point.altitudeDeg > 0)) return ''
+  const bearings = new Set(Array.from({ length: 360 }, (_, index) => index))
+  for (const point of profile.points) bearings.add(point.azimuthDeg)
+  const sorted = [...bearings].sort((a, b) => a - b)
+  const ring = (height: (bearing: number) => number) => sorted.map(bearing => {
+    const { x, y } = projectSkyPoint(height(bearing), bearing, radius, center, center)
+    return `${x},${y}`
+  }).join(' L')
+  return `M${ring(() => 0)} Z M${ring(profile.altitudeAt)} Z`
+}
+
+export function SunPath({ horizon, location, date, instant, onInspect }: SunPathProps) {
+  const mask = useMemo(() => horizonMask(horizon), [horizon])
   const [visible, setVisible] = useState({ selected: true, summer: false, winter: false })
   const [hovered, setHovered] = useState<DaySample | null>(null)
   const [dragPointer, setDragPointer] = useState<number | null>(null)
@@ -79,6 +94,7 @@ export function SunPath({ location, date, instant, onInspect }: SunPathProps) {
     <div className="path-layout">
       <svg className="sun-path" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Solar path for ${date}`}>
         <title>Sky dome: horizon at the outer circle and zenith at center</title>
+        {mask && <path className="horizon-mask" d={mask} fillRule="evenodd" pointerEvents="none" />}
         {[0, 30, 60].map((altitude) => { const ringRadius = radius * (1 - altitude / 90); return <g key={altitude}><circle className="sky-ring" cx={center} cy={center} r={ringRadius} /><text className="sky-ring-label" x={center + 5} y={center - ringRadius + 14}>{altitude}°</text></g> })}
         <circle className="zenith-dot" cx={center} cy={center} r="2" /><text className="sky-ring-label" x={center + 6} y={center - 5}>90°</text>
         {(['N','NE','E','SE','S','SW','W','NW'] as const).map((label, index) => { const point = projectSkyPoint(0, index * 45, radius + 24, center, center); return <text key={label} className="compass-label" x={point.x} y={point.y + 4} textAnchor="middle">{label}</text> })}
@@ -95,7 +111,8 @@ export function SunPath({ location, date, instant, onInspect }: SunPathProps) {
       <div className="path-controls"><span className="section-kicker">Path overlays</span>{([
         ['selected', `Selected · ${date}`], ['summer', `Summer · ${seasonalDates.summerSolstice}`], ['winter', `Winter · ${seasonalDates.winterSolstice}`],
       ] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={visible[key]} onChange={() => setVisible((current) => ({ ...current, [key]: !current[key] }))} /><i style={{ background: colors[key] }} />{label}</label>)}
-      <p>{position.altitudeDeg < 0 ? `Below horizon · azimuth edge indicator at ${position.azimuthDeg.toFixed(1)}°` : `Visible · altitude ${position.altitudeDeg.toFixed(1)}° · azimuth ${position.azimuthDeg.toFixed(1)}°`}</p></div>
+      {mask && <p className="mask-key">Shaded area · local obstacles</p>}
+      <p>{position.altitudeDeg < 0 ? `Below horizon · azimuth edge indicator at ${position.azimuthDeg.toFixed(1)}°` : `${position.altitudeDeg > horizon.altitudeAt(position.azimuthDeg) ? 'Visible' : 'Obscured'} · altitude ${position.altitudeDeg.toFixed(1)}° · azimuth ${position.azimuthDeg.toFixed(1)}°`}</p></div>
     </div>
   </section>
 }

@@ -429,3 +429,42 @@ footer { font-size: .62rem; }
 }
 @media (max-width: 620px) { .masthead-controls { justify-content: stretch; width: 100%; } .date-control { flex: 1; min-width: 150px; } .theme-control { flex: 0 0 104px; } .theme-control select { width: 100%; } .saved-location .manage-location.delete { border-color: var(--border-default); } }
 @media (prefers-reduced-motion: reduce) { .mode-view, .explorer-dock { animation: none; } }
+
+/* Local horizon */
+.horizon-panel { margin-top: 14px; padding: clamp(18px, 3vw, 32px); overflow-wrap: anywhere; }
+.horizon-editor, .horizon-windows { color: var(--text-secondary); font-size: .82rem; min-width: 0; }
+.horizon-actions, .horizon-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 14px 0; }
+.horizon-summary { font: .81rem 'DM Mono', monospace; }
+.horizon-summary strong { color: var(--text-primary); }
+.horizon-summary span:first-of-type, .horizon-editor button:hover { color: var(--solar-secondary); }
+.horizon-windows caption { text-align: left; padding: 8px 0 16px; white-space: normal; }
+.horizon-windows .data-target { margin: 0; font-size: .75rem; }
+.horizon-windows td { padding-block: 4px; }
+.horizon-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 470px), 1fr)); gap: 20px; }
+.horizon-editor [role='alert'] { color: var(--warning); }
+.horizon-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 8px; max-width: 480px; margin-block: 10px; }
+.horizon-row label { display: grid; gap: 4px; font-size: .72rem; }
+.horizon-editor button, .horizon-row input { min-width: 0; padding: 8px; min-height: 42px; border: 1px solid var(--border-control); border-radius: 3px; color: var(--text-primary); background: var(--bg-control); font: .78rem 'DM Mono', monospace; }
+.horizon-editor button { cursor: pointer; }
+.horizon-editor button:disabled { opacity: .55; cursor: default; }
+.sun-band { position: relative; height: 18px; background: var(--bg-below-soft); margin: 6px 0 10px; }
+.timeline-shell .sun-band { margin-inline: 9px; }
+.sun-band button { position: absolute; inset-block: 0; padding: 0; border: 0; background: var(--series-solar); cursor: pointer; }
+.sun-band button:focus-visible { outline-color: var(--selection); z-index: 1; }
+.horizon-mask { fill: var(--series-winter); fill-opacity: .28; }
+.path-controls .mask-key { color: var(--series-winter); }
+.horizon-windows { container-type: inline-size; }
+@container (max-width: 460px) {
+  .horizon-windows table { table-layout: fixed; white-space: normal; font-size: .69rem; }
+  .horizon-windows th, .horizon-windows td { padding-inline: 1px; }
+  .horizon-windows th { letter-spacing: 0; font-size: .59rem; }
+  .horizon-windows td .data-target { width: 100%; padding-inline: 0; font-size: .67rem; white-space: normal; }
+  .horizon-windows td:first-child .data-target { text-align: left; }
+  .horizon-windows td:nth-child(2) .data-target { text-align: right; }
+  .horizon-windows th:last-child { width: 27%; }
+}
+.timeline-endpoints { gap: 6px; flex-wrap: wrap; }
+.band-key { color: var(--solar-secondary); }
+@media (max-width: 520px) {
+  .timeline-endpoints .band-key { order: 1; width: 100%; text-align: center; }
+}
