@@ -42,7 +42,12 @@ function clockMs(time: string) {
   return (hours * 60 + minutes) * minute
 }
 
-function customRanges(filter: AvailabilityFilter): Span[] | string {
+function clockRanges(filter: AvailabilityFilter, weekdays: ReadonlySet<number>): Span[] | string | null {
+  if (filter.mode === 'all-day') {
+    // A rollback can briefly return to the previous date. Only an unrestricted
+    // week can use the original windows without checking the local date.
+    return weekdays.size === 7 ? null : [[0, 1440 * minute]]
+  }
   if (!clock.test(filter.start) || !clock.test(filter.end)) return 'Enter both times in HH:mm format.'
   const start = clockMs(filter.start)
   const end = clockMs(filter.end)
@@ -112,9 +117,9 @@ export function getHorizonAvailability(
   filter: AvailabilityFilter = defaultAvailability,
   minimum: MinimumWindowMinutes = 0,
 ): HorizonAvailability {
-  const ranges = filter.mode === 'all-day' ? null : customRanges(filter)
-  const error = typeof ranges === 'string' ? ranges : null
   const weekdays = new Set<number>(filter.weekdays)
+  const ranges = clockRanges(filter, weekdays)
+  const error = typeof ranges === 'string' ? ranges : null
   const days: AvailabilityDay[] = []
   let best: WeekWindow | null = null
   for (const day of week.days) {

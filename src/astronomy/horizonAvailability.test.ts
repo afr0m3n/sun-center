@@ -113,6 +113,24 @@ function referenceWindows(date: string, timeZone: string, start: string, end: st
 }
 
 describe('availability against a UTC minute reference', () => {
+  it('excludes the return to Saturday when All day is restricted to Sunday', () => {
+    const week = sunlight('2006-10-29', '2006-10-29T02:30Z', '2006-10-29T03:31Z', 'America/St_Johns')
+    const sunday: AvailabilityFilter = { ...defaultAvailability, weekdays: [7] }
+    const result = getHorizonAvailability(week, sunday)
+    expect(result.days[0]).toMatchObject({
+      totalMs: 61 * minute,
+      intersections: [
+        { start: new Date('2006-10-29T02:30Z'), durationMs: minute },
+        { start: new Date('2006-10-29T03:30Z'), durationMs: minute },
+      ],
+      eligibleTotalMs: 2 * minute,
+    })
+    const filtered = getHorizonAvailability(week, sunday, 60)
+    expect(filtered.days[0]).toMatchObject({ eligibleTotalMs: 0, longestEligible: null })
+    expect(filtered.best).toBeNull()
+    expect(getHorizonAvailability(week, defaultAvailability, 60).best).toEqual(week.best)
+  })
+
   it.each([
     // In Newfoundland the first minute of Sunday was followed by 59 minutes of Saturday.
     ['America/St_Johns', '2006-10-29', '00:00', '00:30', [1, 30]],
