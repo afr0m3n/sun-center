@@ -518,3 +518,64 @@ footer { font-size: .62rem; }
 .week-window + .week-window { margin-top: 8px; }
 .week-window button { color: var(--solar-secondary); text-align: left; }
 .today-explorer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* Annual horizon map */
+.horizon-year {
+  margin: 14px 0;
+  padding: clamp(14px, 2.5vw, 28px);
+  color: var(--text-secondary);
+  font-size: .88rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.horizon-year strong, .horizon-year summary { color: var(--text-primary); }
+.horizon-year button, .horizon-year input {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 10px;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  border: 1px solid var(--border-control);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.horizon-year h2 button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  text-align: left;
+}
+.horizon-year button:hover, .horizon-year summary:hover { color: var(--solar-secondary); }
+.horizon-year :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.horizon-year summary { padding: 12px 0; cursor: pointer; }
+.sun-controls, .sun-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
+.sun-controls label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.sun-detail { padding: 14px; background: var(--bg-control-deep); border-radius: 4px; }
+.sun-detail p { margin: 8px 0; }
+.sun-map {
+  position: relative;
+  height: clamp(260px, 29vw, 440px);
+  margin: 42px 2px 22px 48px;
+  font: .78rem 'DM Mono', monospace;
+}
+.sun-map canvas { display: block; width: 100%; height: 100%; cursor: crosshair; image-rendering: pixelated; }
+.sun-month, .sun-hour, .sun-column, .sun-row { position: absolute; pointer-events: none; }
+.sun-month { bottom: calc(100% + 7px); }
+.sun-hour { right: calc(100% + 6px); transform: translateY(-50%); }
+.sun-column, .sun-row { background: white; box-shadow: 0 0 0 1px #10192c; }
+.sun-column { top: 0; height: 100%; width: 1px; }
+.sun-row { left: 0; width: 100%; height: 1px; }
+.sun-legend i { display: inline-block; width: .9em; height: .9em; margin-right: 6px; border: 1px solid var(--border-strong); }
+@media (max-width: 560px) {
+  .sun-month:nth-child(even) { display: none; }
+  .horizon-year table { table-layout: fixed; white-space: normal; font-size: .75rem; }
+  .horizon-year th, .horizon-year td { padding: 6px 2px; }
+  .horizon-year th { letter-spacing: 0; color: var(--text-secondary); }
+  .horizon-year th:first-child { width: 18%; }
+  .horizon-year th:nth-child(2) { width: 19%; }
+}
