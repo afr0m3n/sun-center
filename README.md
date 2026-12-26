@@ -234,3 +234,7 @@ Preview the production build:
 ```sh
 npm run preview
 ```
+
+## Deployment
+
+See the [static deployment guide](docs/deployment.md) for build instructions, release checks and rollback.
