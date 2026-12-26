@@ -1,10 +1,11 @@
-import { Children, isValidElement, type ComponentProps, type ElementType, type ReactNode } from 'react'
+import { Children, isValidElement, useState, type ComponentProps, type ElementType, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { createCivilDayTimeline } from '../astronomy/civilTimeline'
 import { defaultAvailability, type AvailabilityFilter } from '../astronomy/horizonAvailability'
-import type { HorizonWeek, MinimumWindowMinutes } from '../astronomy/horizonWeek'
-import { WeekPlan, WindowAction } from './HorizonWeek'
+import { getHorizonWeek, type HorizonWeek, type MinimumWindowMinutes } from '../astronomy/horizonWeek'
+import * as horizon from '../astronomy/horizon'
+import { HorizonWeek as Planner, WeekPlan, WindowAction } from './HorizonWeek'
 
 const location = {
   id: 'test', name: 'Balcony', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague',
@@ -31,11 +32,11 @@ function propsFor<T extends ElementType>(root: ReactNode, type: T): ComponentPro
   return matches
 }
 
-function plan(filter: AvailabilityFilter, minimum: MinimumWindowMinutes = 0) {
+function plan(filter: AvailabilityFilter, minimum: MinimumWindowMinutes = 0, site = location, source = week) {
   const onInspectDay = vi.fn()
   const onFilterChange = vi.fn()
   const onMinimumChange = vi.fn()
-  const tree = WeekPlan({ location, week, filter, minimum, onFilterChange, onMinimumChange, onInspectDay })
+  const tree = WeekPlan({ location: site, week: source, filter, minimum, onFilterChange, onMinimumChange, onInspectDay })
   return { tree, html: renderToStaticMarkup(tree), onInspectDay, onFilterChange, onMinimumChange }
 }
 
@@ -110,4 +111,87 @@ it('resets the clock, days and minimum together', () => {
   reset!.onClick!({} as React.MouseEvent<HTMLButtonElement>)
   expect(onFilterChange).toHaveBeenCalledWith(defaultAvailability)
   expect(onMinimumChange).toHaveBeenCalledWith(0)
+})
+
+it('inspects distinct UTC instants for the same clipped clock reading', () => {
+  const { tree, onInspectDay } = plan({ ...custom, weekdays: [7], start: '02:15', end: '02:45' }, 30)
+  for (const action of propsFor(tree, WindowAction)) WindowAction(action).props.onClick()
+  expect(onInspectDay.mock.calls).toEqual([
+    ['2026-10-25', new Date('2026-10-25T00:15Z')],
+    ['2026-10-25', new Date('2026-10-25T01:15Z')],
+  ])
+})
+
+it('preserves skipped Friday in Apia and inspects Saturday without shifting its date', () => {
+  const site = { ...location, timezone: 'Pacific/Apia', latitude: -14, longitude: -172 }
+  const source = getHorizonWeek(site, '2011-12-30', horizon.createHorizonProfile([]))
+  const range = { ...custom, start: '12:00', end: '13:00' }
+  const friday = plan({ ...range, weekdays: [5] }, 0, site, source)
+  expect(friday.html).toContain('2011-12-30</strong> · Local date unavailable')
+  expect(friday.html).toContain('No selected date is available.')
+  expect(friday.html).not.toContain('aria-label="Inspect ')
+  const saturday = plan({ ...range, weekdays: [6] }, 60, site, source)
+  const actions = propsFor(saturday.tree, WindowAction)
+  expect(actions).toHaveLength(1)
+  WindowAction(actions[0]).props.onClick()
+  expect(saturday.onInspectDay).toHaveBeenCalledWith('2011-12-31', new Date('2011-12-30T22:00Z'))
+})
+
+it('reports polar night separately from unavailable dates or excluded hours', () => {
+  const site = { ...location, timezone: 'Arctic/Longyearbyen', latitude: 80, longitude: 15 }
+  const source = getHorizonWeek(site, '2026-12-18', horizon.createHorizonProfile([]))
+  const { html } = plan(custom, 30, site, source)
+  expect(html).toContain('No direct sun windows on the available dates.')
+  expect(html.match(/>0s total</g)).toHaveLength(7)
+  expect(html.match(/>0s eligible</g)).toHaveLength(7)
+  expect(html).not.toContain('Local date unavailable')
+  expect(html).not.toContain('aria-label="Inspect ')
+})
+
+it('reuses one open plan during a clock change and recomputes for station, date, profile and reset', () => {
+  const flat = horizon.createHorizonProfile([])
+  const high = horizon.createHorizonProfile([{ azimuthDeg: 0, altitudeDeg: 90 }])
+  const moved = { ...location, longitude: 15 }
+  const steps = [
+    [location, '2026-01-05T10:00', flat, true],
+    [location, '2026-01-05T10:00', flat, true],
+    [location, '2026-01-05T11:00', flat, true],
+    [moved, '2026-01-05T11:00', flat, true],
+    [moved, '2026-01-06T11:00', flat, true],
+    [moved, '2026-01-06T11:00', high, true],
+    [moved, '2026-01-06T11:00', flat, false],
+    [location, '2026-01-05T11:00', flat, false],
+  ] as const
+  const getDay = horizon.getHorizonDay
+  const calls = vi.spyOn(horizon, 'getHorizonDay').mockImplementation((site, date, profile) =>
+    getDay(site, date, profile, () => ({ azimuthDeg: 0, altitudeDeg: 20 })))
+  const counts: number[] = []
+  const winners: (string | undefined)[] = []
+  // Unwrap memo for a single server render. Render-phase updates keep the
+  // planner's real hook state alive while changing one input at a time.
+  type RenderPlanner = (props: ComponentProps<typeof Planner>) => ReactNode
+  const renderPlanner = (Planner as React.MemoExoticComponent<RenderPlanner>).type
+  function Scenario() {
+    const [index, advance] = useState(0)
+    const [site, localTime, profile, expandNext] = steps[index]
+    const tree = renderPlanner({ location: site, startDate: localTime.slice(0, 10), profile, onInspectDay: vi.fn() })
+    const [toggle] = propsFor(tree, 'button')
+    const [current] = propsFor(tree, WeekPlan)
+    counts.push(calls.mock.calls.length)
+    winners.push(current?.week.best?.date)
+    if (toggle['aria-expanded'] !== expandNext) toggle.onClick!({} as React.MouseEvent<HTMLButtonElement>)
+    if (index + 1 < steps.length) advance(index + 1)
+    return tree
+  }
+  try {
+    renderToStaticMarkup(<Scenario />)
+    // No cached first day in this fixture, so each new week costs seven calls.
+    expect(counts).toEqual([0, 7, 7, 14, 21, 28, 35, 35])
+    expect(winners).toEqual([
+      undefined, '2026-01-05', '2026-01-05', '2026-01-05', '2026-01-06', undefined, '2026-01-06', undefined,
+    ])
+    expect(calls.mock.calls.slice(7, 14).every(([site]) => site === moved)).toBe(true)
+  } finally {
+    calls.mockRestore()
+  }
 })
