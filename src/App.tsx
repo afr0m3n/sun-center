@@ -26,6 +26,7 @@ import { SunPath } from './components/SunPath'
 import { TimeExplorer } from './components/TimeExplorer'
 import { TodayYearScrubber } from './components/TodayYearScrubber'
 import { useStickyExplorer } from './components/useStickyExplorer'
+import { useHorizonYear } from './components/useHorizonYear'
 import { YearView } from './components/YearView'
 import { LocationSelector } from './locations/LocationSelector'
 import { useLocations } from './locations/useLocations'
@@ -89,6 +90,14 @@ function App() {
   const todayYear = Number(observationDate.slice(0, 4))
   const todayYearData = useMemo(() => getYearSolarStatistics(location, todayYear), [location, todayYear])
   const year = Number(yearSelectedDate.slice(0, 4))
+  const annual = useHorizonYear(location, year, horizon.profile, !!horizon.draft?.preview, view === 'year')
+  const [fromMap, setFromMap] = useState(false)
+  useEffect(() => {
+    if (!fromMap) return
+    if (view === 'today') explorerRef.current?.focus()
+    if (view === 'year') document.getElementById('horizon-year')?.focus()
+    if (view !== 'today') setFromMap(false)
+  }, [fromMap, view])
   const yearData = useMemo(() => year === todayYear ? todayYearData : getYearSolarStatistics(location, year), [location, year, todayYear, todayYearData])
   const selectedYearDay = todayYearData.days.find((day) => day.date === observationDate) ?? todayYearData.days[0]
   const crossings = useMemo(() => altitudeMilestones.map((altitude) => getAltitudeCrossings(location, observationDate, altitude)), [location, observationDate])
@@ -157,9 +166,10 @@ function App() {
     <nav className="mode-nav" aria-label="Sun Center views">{(['today', 'year', 'compare'] as const).map((mode) => <button key={mode} className={view === mode ? 'active' : ''} aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}</nav>
     <section className="location-bar"><div className="station-details"><span className="section-kicker">Active station</span><LocationSelector/><span>{Math.abs(location.latitude).toFixed(4)}° {location.latitude >= 0 ? 'N' : 'S'}, {Math.abs(location.longitude).toFixed(4)}° {location.longitude >= 0 ? 'E' : 'W'} · {location.elevationMeters === null ? 'elevation —' : `${location.elevationMeters} m`}</span></div><div className="local-clock"><span>{location.timezone}</span><strong>{localNow.toFormat('HH:mm:ss')}</strong><span>{localNow.toFormat('cccc, dd LLL yyyy · ZZZZ')}</span></div></section>
 
-    {view === 'year' && <YearView location={location} selectedDate={yearSelectedDate} onDateChange={setYearSelectedDate} onInspectDay={inspectDay} data={yearData}/>}
+    {view === 'year' && <YearView annual={annual} onInspectMinute={(date, instant) => { setFromMap(true); inspectDay(date, instant) }} location={location} selectedDate={yearSelectedDate} onDateChange={setYearSelectedDate} onInspectDay={inspectDay} data={yearData}/>}
     {view === 'compare' && <CompareView horizon={horizon.profile} preview={!!horizon.draft?.preview} location={location} dates={compareDates} onDatesChange={setCompareDates} onInspectDate={inspectDay} data={compareData} seasons={todayYearData.seasons} today={today}/>}
     {view === 'today' && <div className="mode-view today-view">
+      {fromMap && <button className="inspect-day-action" onClick={() => setView('year')}>Back to annual direct sun map</button>}
       <div ref={attachExplorer} tabIndex={-1} className="today-explorer">
         {available ? <TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/>
           : <p role="alert">Local date unavailable · {requestedDate} · {location.timezone}. Choose another date or <button onClick={returnToNow}>NOW</button>.</p>}

@@ -1,0 +1,179 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createHorizonProfile } from '../astronomy/horizon'
+import { getHorizonYearDay, type HorizonYear as Year } from '../astronomy/horizonYear'
+import type { YearRequest, YearUpdate } from '../astronomy/horizonYearRunner'
+import { HorizonYear, type YearController } from './HorizonYear'
+import { useHorizonYear } from './useHorizonYear'
+
+const station = { id: 'a', name: 'Garden', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague' }
+const profile = createHorizonProfile([])
+const days = ['2026-03-29', '2026-10-25'].map(date => getHorizonYearDay(station, date, profile))
+const result: Year = {
+  year: 2026, timezone: station.timezone, days, directMs: 3600000, shadedMs: 120000,
+  months: [{ month: 3, availableDays: 1, directMs: 3600000, shadedMs: 120000 }],
+}
+function markup(options: Partial<YearController> = {}, date = days[1].date) {
+  const controller: YearController = {
+    expanded: true, preview: true, time: '02:30', update: { status: 'ready', result },
+    setExpanded: vi.fn(), setTime: vi.fn(), retry: vi.fn(), ...options,
+  }
+  return renderToStaticMarkup(<HorizonYear controller={controller} station={station.name}
+    selectedDate={date} onDateChange={vi.fn()} onInspectDay={vi.fn()} />)
+}
+
+it('shows both Inspect offsets for the repeated local reading and one canvas', () => {
+  const html = markup()
+  expect(html).toContain('Inspect 02:30:00 UTC+02:00')
+  expect(html).toContain('Inspect 02:30:00 UTC+01:00')
+  expect(html.match(/<canvas/g)).toHaveLength(1)
+  expect(html).toContain('25h day')
+  expect(html).toContain('Unsaved preview')
+  expect(html).toContain('Monthly totals')
+  expect(html).toContain('2m 0s')
+})
+
+it('leaves the spring gap unavailable', () => {
+  const html = markup({}, days[0].date)
+  expect(html).toContain('Unavailable')
+  expect(html).toContain('23h day')
+  expect(html).not.toContain('Inspect')
+})
+
+it('hides cached Inspect controls on collapse', () => {
+  expect(markup({ expanded: false })).not.toContain('Inspect')
+})
+
+it('removes Inspect when clearing the minute', () => {
+  expect(markup({ time: '' })).not.toContain('Inspect')
+})
+
+it('offers a retry instead of stale results on failure', () => {
+  const html = markup({ update: { status: 'error' } })
+  expect(html).toContain('Retry')
+  expect(html).not.toContain('Inspect')
+})
+
+it('shows cancellable progress without partial Inspect actions', () => {
+  const html = markup({ update: { status: 'running', completed: 5, total: 365 } })
+  expect(html).toContain('5 / 365 days')
+  expect(html).toContain('Cancel')
+  expect(html).not.toContain('Inspect')
+})
+
+class TestWorker {
+  static runs: TestWorker[] = []
+  terminate = vi.fn()
+  onmessage!: (event: { data: YearUpdate }) => void
+  onerror!: () => void
+  request!: YearRequest
+  postMessage(request: YearRequest) {
+    this.request = structuredClone(request)
+    TestWorker.runs.push(this)
+  }
+  async emit(data: YearUpdate) {
+    await act(async () => this.onmessage({ data }))
+  }
+}
+
+// Mount a hook-only component. React needs an event target for its root,
+// but the probe never creates DOM nodes and uses real effects and cleanup.
+function mount() {
+  TestWorker.runs = []
+  vi.stubGlobal('window', { document: {}, HTMLIFrameElement: class {} })
+  vi.stubGlobal('Worker', TestWorker)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(Object.assign(new EventTarget(), {
+    nodeType: 1, tagName: 'DIV', ownerDocument: new EventTarget(),
+  }) as unknown as HTMLElement)
+  let current: YearController
+  function Probe({ location = station, year = 2026, visible = true, preview = false, horizon = profile }) {
+    current = useHorizonYear(location, year, horizon, preview, visible)
+    return null
+  }
+  return {
+    render: async (props: Parameters<typeof Probe>[0] = {}) => {
+      await act(async () => root.render(<Probe {...props} />))
+    },
+    toggle: async () => { await act(async () => current.setExpanded(!current.expanded)) },
+    read: () => current,
+    unmount: async () => { await act(async () => root.unmount()) },
+    runs: TestWorker.runs,
+  }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+it('starts on demand and reuses a complete year across ticks, cursor changes, collapse and Today', async () => {
+  const ui = mount()
+  await ui.render()
+  expect(ui.runs).toHaveLength(0)
+  await ui.toggle()
+  const [worker] = ui.runs
+  await worker.emit({ status: 'running', completed: 1, total: 365 })
+  await ui.render({ location: { ...station }, horizon: createHorizonProfile([]) })
+  await worker.emit({ status: 'ready', result })
+  await act(async () => ui.read().setTime('02:30'))
+  await ui.toggle()
+  await ui.toggle()
+  await ui.render({ visible: false })
+  await ui.render()
+  expect(ui.read().time).toBe('02:30')
+  expect(ui.read().update?.status).toBe('ready')
+  expect(ui.runs).toHaveLength(1)
+  expect(worker.terminate).toHaveBeenCalledOnce()
+  await ui.unmount()
+})
+
+it('ignores late results and errors through station A → B → A and stops on unmount', async () => {
+  const ui = mount()
+  await ui.render()
+  await ui.toggle()
+  await ui.render({ location: { ...station, id: 'b' } })
+  await ui.render()
+  const [old, other, active] = ui.runs
+  expect(old.terminate).toHaveBeenCalledOnce()
+  expect(other.terminate).toHaveBeenCalledOnce()
+  await active.emit({ status: 'running', completed: 10, total: 365 })
+  await old.emit({ status: 'ready', result })
+  other.onerror()
+  expect(ui.read().update).toMatchObject({ status: 'running', completed: 10 })
+  await ui.unmount()
+  expect(active.terminate).toHaveBeenCalledOnce()
+})
+
+it('invalidates cached results for year, timezone and preview points', async () => {
+  const ui = mount()
+  await ui.render()
+  await ui.toggle()
+  await ui.runs[0].emit({ status: 'ready', result })
+  await ui.render({ year: 2028 })
+  expect(ui.read().update).toBeUndefined()
+  const location = { ...station, timezone: 'UTC' }
+  await ui.render({ year: 2028, location })
+  await ui.render({ year: 2028, location, preview: true })
+  const horizon = createHorizonProfile([{ azimuthDeg: 0, altitudeDeg: 90 }])
+  await ui.render({ year: 2028, location, preview: true, horizon })
+  expect(ui.runs).toHaveLength(5)
+  expect(ui.runs[4].request.points).toEqual(horizon.points)
+  await ui.unmount()
+})
+
+it('cancels on collapse, retries after an error and stops when leaving Year', async () => {
+  const ui = mount()
+  await ui.render()
+  await ui.toggle()
+  await ui.toggle()
+  expect(ui.runs[0].terminate).toHaveBeenCalledOnce()
+  await ui.toggle()
+  await act(async () => ui.runs[1].onerror())
+  expect(ui.read().update?.status).toBe('error')
+  await act(async () => ui.read().retry())
+  await ui.runs[1].emit({ status: 'ready', result })
+  expect(ui.read().update).toBeUndefined()
+  await ui.render({ visible: false })
+  expect(ui.runs[2].terminate).toHaveBeenCalledOnce()
+  await ui.unmount()
+})

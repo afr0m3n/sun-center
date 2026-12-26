@@ -3,10 +3,13 @@ import { localClockSeconds } from '../astronomy/civilTime'
 import { yearDateAtIndex, yearDateIndex } from '../astronomy/explorerState'
 import { formatClock, formatDegrees, formatDuration, formatSignedDegrees, formatSignedDuration, formatSignedRate } from '../astronomy/formatting'
 import type { Location, YearSolarStatistics } from '../astronomy/types'
+import { HorizonYear, type YearController } from './HorizonYear'
 import { AnnualChart, type AnnualMarker } from './AnnualChart'
 import { useStickyExplorer } from './useStickyExplorer'
 
 interface YearViewProps {
+  annual: YearController
+  onInspectMinute: (date: string, instant: Date) => void
   location: Location
   selectedDate: string
   onDateChange: (date: string) => void
@@ -14,11 +17,19 @@ interface YearViewProps {
   data: YearSolarStatistics
 }
 
-export function YearView({ location, selectedDate, onDateChange, onInspectDay, data }: YearViewProps) {
+export function YearView({ annual, onInspectMinute, location, selectedDate, onDateChange, onInspectDay, data }: YearViewProps) {
   const dates = data.days.map((day) => day.date)
   const selectedIndex = yearDateIndex(dates, selectedDate)
   const selected = data.days[selectedIndex]
   const { anchorRef, visible: showCompactExplorer } = useStickyExplorer()
+  const map = <HorizonYear key="annual" controller={annual} station={location.name} selectedDate={selectedDate}
+    onDateChange={onDateChange} onInspectDay={onInspectMinute} />
+  // The existing solar charts omit skipped dates. Never display their
+  // fallback January values or offer a noon inspection for a missing day.
+  if (selected.date !== selectedDate) return <div className="mode-view year-view">
+    <p role="status">Local date unavailable · {selectedDate}. Choose another date to see the year charts.</p>
+    {map}
+  </div>
   const selectIndex = (index: number) => onDateChange(yearDateAtIndex(dates, index))
   const markerFor = (event: Date, label: string, color: string): AnnualMarker => ({
     index: Math.max(0, dates.indexOf(DateTime.fromJSDate(event, { zone: location.timezone }).toISODate()!)),
@@ -68,6 +79,8 @@ export function YearView({ location, selectedDate, onDateChange, onInspectDay, d
         <div className="dock-slider"><input aria-label="Compact selected date in year" aria-valuetext={selectedDate} type="range" min="0" max={dates.length - 1} value={selectedIndex} onChange={(event) => selectIndex(Number(event.target.value))} /><span>{formatDegrees(selected.maximumSolarAltitudeDeg)} maximum</span></div>
         <button className="inspect-day-action" onClick={() => onInspectDay(selectedDate)}>Inspect day</button>
       </aside>}
+
+      {map}
 
       <section className="panel annual-summary">
         <div className="summary-days">
