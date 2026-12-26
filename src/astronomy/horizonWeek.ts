@@ -36,7 +36,7 @@ export function isAvailableDate(date: string, timezone: string) {
   return DateTime.fromISO(date, { zone: timezone }).toISODate() === date
 }
 
-function longerWindow(current: WeekWindow | null, candidate: WeekWindow): WeekWindow {
+export function longerWindow(current: WeekWindow | null, candidate: WeekWindow): WeekWindow {
   if (!current || candidate.durationMs > current.durationMs ||
     (candidate.durationMs === current.durationMs && candidate.start < current.start)) return candidate
   return current
