@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createInspectDayTransition } from '../astronomy/explorerState'
+import { defaultAvailability } from '../astronomy/horizonAvailability'
 import * as horizon from '../astronomy/horizon'
 import { getHorizonWeek, type MinimumWindowMinutes } from '../astronomy/horizonWeek'
 import { HorizonWeek, WeekPlan, WindowAction } from './HorizonWeek'
@@ -46,7 +47,8 @@ function planner() {
   const calls = vi.spyOn(horizon, 'getHorizonDay').mockImplementation(syntheticDay)
   const week = getHorizonWeek(location, date, profile, firstDay)
   const html = (minimum: MinimumWindowMinutes) => renderToStaticMarkup(
-    <WeekPlan week={week} location={location} minimum={minimum} onMinimumChange={vi.fn()} onInspectDay={vi.fn()} />,
+    <WeekPlan filter={defaultAvailability} onFilterChange={vi.fn()}
+      week={week} location={location} minimum={minimum} onMinimumChange={vi.fn()} onInspectDay={vi.fn()} />,
   )
   return { calls, week, html }
 }
@@ -78,12 +80,12 @@ it('includes exact thresholds and keeps all bands and totals when nothing qualif
   expect(html(30).match(/class="eligible"/g)).toHaveLength(3)
   const hour = html(60)
   expect(hour.match(/class="eligible"/g)).toHaveLength(1)
-  expect(hour.match(/<button/g)).toHaveLength(1)
+  expect(hour.split('<ol class="week-days">')[1].match(/<button/g)).toHaveLength(1)
   expect(hour).toContain('aria-label="Inspect 2026-10-25 02:30:00 UTC+02:00')
   const twoHours = html(120)
   expect(twoHours).toContain('No window meets this minimum.')
   expect(twoHours).not.toContain('Best of the week')
-  expect(twoHours).not.toContain('<button')
+  expect(twoHours.split('<ol class="week-days">')[1]).not.toContain('<button')
   expect(twoHours.match(/style="left:/g)).toHaveLength(3)
   expect(twoHours).toContain('1h 15m 0s total')
   expect(calls).toHaveBeenCalledTimes(6)
@@ -143,7 +145,8 @@ function renderIntervals(zone: string, label: string, from: string, durationMs: 
     })))
   const week = getHorizonWeek(site, label, profile)
   const html = renderToStaticMarkup(
-    <WeekPlan week={week} location={site} minimum={minimum} onMinimumChange={vi.fn()} onInspectDay={vi.fn()} />,
+    <WeekPlan filter={defaultAvailability} onFilterChange={vi.fn()}
+      week={week} location={site} minimum={minimum} onMinimumChange={vi.fn()} onInspectDay={vi.fn()} />,
   )
   return { week, html }
 }
@@ -162,7 +165,7 @@ it('splits midnight into two equal windows and labels the exclusive next-day end
   expect(week.best).toMatchObject({ date: '2026-12-31', durationMs: 1_800_000 })
   expect(html).toContain('23:30:00 UTC+00:00 – 2027-01-01 00:00:00 UTC+00:00')
   expect(html).toContain('No window meets this minimum.')
-  expect(html).not.toContain('<button')
+  expect(html.split('<ol class="week-days">')[1]).not.toContain('<button')
 })
 
 it('keeps a quarter-hour offset in the accessible name and includes exactly two hours', () => {
@@ -175,7 +178,7 @@ it('explains why a rounded 30 minutes can fall short of the minimum', () => {
   expect(html).toContain('30m 0s total')
   expect(html).toContain('before rounding')
   expect(html).toContain('Below minimum')
-  expect(html).not.toContain('<button')
+  expect(html.split('<ol class="week-days">')[1]).not.toContain('<button')
 })
 
 it('opens on a skipped date without inventing a first day or losing the next one', () => {
@@ -191,4 +194,23 @@ it('opens on a skipped date without inventing a first day or losing the next one
   expect(calls.mock.calls.map(([, day]) => day)).toEqual([
     '2011-12-31', '2012-01-01', '2012-01-02', '2012-01-03', '2012-01-04', '2012-01-05',
   ])
+})
+
+it('reuses the week across time range, weekday and reset changes', () => {
+  const calls = vi.spyOn(horizon, 'getHorizonDay').mockImplementation(syntheticDay)
+  const counts: number[] = []
+  driveState.mockImplementation((value, update) => {
+    if (value === false) update(true)
+    if (typeof value === 'object' && value !== null && 'mode' in value) {
+      counts.push(calls.mock.calls.length)
+      if (counts.length === 2) update({ ...defaultAvailability, mode: 'custom' })
+      if (counts.length === 3) update({ ...value, weekdays: [6, 7] })
+      if (counts.length === 4) update(defaultAvailability)
+    }
+  })
+  const html = renderToStaticMarkup(<HorizonWeek location={location} startDate={date} firstDay={firstDay}
+    profile={profile} onInspectDay={vi.fn()} />)
+  expect(counts).toEqual([0, 0, 6, 6, 6])
+  expect(html.match(/aria-label="Inspect /g)).toHaveLength(3)
+  expect(calls).toHaveBeenCalledTimes(6)
 })
