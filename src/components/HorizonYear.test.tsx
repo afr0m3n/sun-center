@@ -6,6 +6,7 @@ import { createHorizonProfile } from '../astronomy/horizon'
 import { defaultScheduleFilter, getHorizonSchedule } from '../astronomy/horizonSchedule'
 import { getHorizonYearDay, type HorizonYear as Year } from '../astronomy/horizonYear'
 import type { YearRequest, YearUpdate } from '../astronomy/horizonYearRunner'
+import { getSeasonalSchedule } from '../astronomy/seasonalSchedule'
 import type { Location } from '../astronomy/types'
 import { HorizonYear, type YearController } from './HorizonYear'
 import { useHorizonYear } from './useHorizonYear'
@@ -273,6 +274,81 @@ it('retains the submitted planner across Today and clears it on a simultaneous s
     expect(ui.runs).toHaveLength(2)
     expect(ui.read().schedule).toBeUndefined()
     expect(markup(ui.read())).not.toContain('Inspect')
+  } finally {
+    await ui.unmount()
+  }
+})
+
+it('keeps the seasonal choice across Today and rejects stale plans after a preview change', async () => {
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    const [old] = ui.runs
+    await ui.render({ preview: true })
+    const active = ui.runs[1]
+    await active.emit({ status: 'ready', result })
+    const filter = defaultScheduleFilter(2026)
+    const search = getHorizonSchedule(result, filter)
+    const comparison = getSeasonalSchedule(search)!
+    const schedule = {
+      expanded: true, filter, result: search, candidate: search.top[0], page: 0, show: 'All dates' as const,
+      seasonal: { comparison, expanded: true, limit: 1 as const, show: 'lost' as const, page: 0 },
+    }
+    const { setSchedule } = ui.read()
+    await act(async () => setSchedule(schedule))
+    await ui.render({ preview: true, visible: false })
+    await old.emit({ status: 'ready', result })
+    await ui.render({ preview: true })
+    expect(ui.runs).toHaveLength(2)
+    expect(ui.read().schedule?.seasonal).toBe(schedule.seasonal)
+    expect(markup(ui.read())).toContain('No seasonal dates to show.')
+    await ui.render()
+    await act(async () => setSchedule(schedule))
+    expect(ui.read().schedule).toBeUndefined()
+    expect(markup(ui.read())).not.toContain('Seasonal sun plan')
+  } finally {
+    await ui.unmount()
+  }
+})
+
+it('restores page two of gained dates on return from Today without another annual run', async () => {
+  // June in Prague is UTC+02:00. Eleven 08:00 dates followed by eleven 10:00 dates.
+  const june: Year['days'] = Array.from({ length: 22 }, (_, i) => {
+    const date = '2026-06-' + String(i + 1).padStart(2, '0')
+    const start = new Date(date + 'T00:00+02:00')
+    const end = new Date(+start + 86_400_000)
+    const at = +start + (i < 11 ? 8 : 10) * 3_600_000
+    const directMs = 45 * 60_000
+    const windows = [{ start: new Date(at), end: new Date(at + directMs) }]
+    return {
+      date, available: true, timeline: { date, timezone: station.timezone, start, end, durationSeconds: 86400 },
+      spans: [{ start: +start, end: +end, offset: 120, originMs: +start }],
+      windows, daylight: windows, directMs, shadedMs: 0,
+    }
+  })
+  const year = { ...result, days: june, months: [], directMs: 22 * 45 * 60_000, shadedMs: 0 }
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    await ui.runs[0].emit({ status: 'ready', result: year })
+    const filter = { ...defaultScheduleFilter(2026), weekdays: [1, 2, 3, 4, 5, 6, 7] as const }
+    const search = getHorizonSchedule(year, filter)
+    const comparison = getSeasonalSchedule(search)!
+    await act(async () => ui.read().setSchedule({
+      expanded: true, filter, result: search, candidate: search.top[0], page: 0, show: 'All dates',
+      seasonal: { comparison, expanded: true, limit: 1, show: 'gained', page: 1 },
+    }))
+    await ui.render({ visible: false })
+    await ui.render()
+    const html = markup(ui.read(), '2026-06-22')
+    expect(html).toContain('Page 2 of 2 · 11 dates')
+    expect(html).toContain('2026-06-22 · Gained')
+    expect(html).toContain('Inspect 2026-06-22 10:00 UTC+02:00 in Today')
+    expect(html).not.toContain('2026-06-21 · Gained')
+    expect(ui.read().schedule?.seasonal?.comparison).toBe(comparison)
+    expect(ui.runs).toHaveLength(1)
   } finally {
     await ui.unmount()
   }
