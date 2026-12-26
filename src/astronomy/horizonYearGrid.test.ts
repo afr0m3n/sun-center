@@ -45,3 +45,21 @@ it('distinguishes obstacles from night under a 90° profile', () => {
 it('keeps the entire skipped date unavailable', () => {
   expect(column({ date: '2011-12-30', available: false })).toEqual(Array(minutes).fill(colors.unavailable))
 })
+
+it('paints exactly 02:00 through 02:29 as unavailable during the Lord Howe jump', () => {
+  const island = { ...station, timezone: 'Australia/Lord_Howe', latitude: -31.5, longitude: 159 }
+  const pixels = column(getHorizonYearDay(island, '2026-10-04', createHorizonProfile([])))
+  expect(pixels.slice(119, 151)).toEqual([colors.night, ...Array(30).fill(colors.unavailable), colors.night])
+  expect(pixels.filter(pixel => pixel === colors.unavailable)).toHaveLength(30)
+})
+
+it('samples at the exact minute even when both window edges are one millisecond past it', () => {
+  const day = getHorizonYearDay({ ...station, timezone: 'UTC' }, '2026-06-21', createHorizonProfile([]))
+  if (!day.available) throw new Error(day.date)
+  const windows = [{
+    start: new Date('2026-06-21T18:00:00.001Z'),
+    end: new Date('2026-06-21T18:01:00.001Z'),
+  }]
+  const pixels = column({ ...day, windows })
+  expect(pixels.slice(1080, 1083)).toEqual([colors.shaded, colors.direct, colors.shaded])
+})

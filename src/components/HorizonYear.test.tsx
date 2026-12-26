@@ -5,10 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createHorizonProfile } from '../astronomy/horizon'
 import { getHorizonYearDay, type HorizonYear as Year } from '../astronomy/horizonYear'
 import type { YearRequest, YearUpdate } from '../astronomy/horizonYearRunner'
+import type { Location } from '../astronomy/types'
 import { HorizonYear, type YearController } from './HorizonYear'
 import { useHorizonYear } from './useHorizonYear'
 
-const station = { id: 'a', name: 'Garden', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague' }
+const station: Location = { id: 'a', name: 'Garden', latitude: 50, longitude: 14, elevationMeters: null, timezone: 'Europe/Prague' }
 const profile = createHorizonProfile([])
 const days = ['2026-03-29', '2026-10-25'].map(date => getHorizonYearDay(station, date, profile))
 const result: Year = {
@@ -176,4 +177,46 @@ it('cancels on collapse, retries after an error and stops when leaving Year', as
   await ui.render({ visible: false })
   expect(ui.runs[2].terminate).toHaveBeenCalledOnce()
   await ui.unmount()
+})
+
+it('keeps an out-of-range date from inspecting any other day', () => {
+  const html = markup({}, '20260-01-01')
+  expect(html).not.toContain('Inspect')
+})
+
+it.each([
+  { ...station, name: 'Renamed garden' },
+  { ...station, elevationMeters: 0 },
+])('retains the computed year for an equivalent station %o', async location => {
+  const ui = mount()
+  try {
+    await ui.render()
+    await ui.toggle()
+    await ui.runs[0].emit({ status: 'ready', result })
+    await ui.render({ location })
+    expect(ui.runs).toHaveLength(1)
+    expect(ui.read().update?.status).toBe('ready')
+  } finally {
+    await ui.unmount()
+  }
+})
+
+it('discards preview Inspect targets during a reset and after a failed recalculation', async () => {
+  const ui = mount()
+  try {
+    const horizon = createHorizonProfile([{ azimuthDeg: 0, altitudeDeg: 90 }])
+    await ui.render({ preview: true, horizon })
+    await ui.toggle()
+    await ui.runs[0].emit({ status: 'ready', result })
+    expect(markup(ui.read())).toContain('Inspect 18:00:00')
+    await ui.render()
+    expect(ui.runs[1].request.points).toEqual([])
+    expect(markup(ui.read())).not.toContain('Inspect')
+    await act(async () => ui.runs[1].onerror())
+    await ui.runs[0].emit({ status: 'ready', result })
+    expect(markup(ui.read())).toContain('Retry')
+    expect(markup(ui.read())).not.toContain('Inspect')
+  } finally {
+    await ui.unmount()
+  }
 })
