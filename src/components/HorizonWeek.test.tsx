@@ -53,7 +53,7 @@ function planner() {
 
 it('starts collapsed without calculating the other days', () => {
   const calls = vi.spyOn(horizon, 'getHorizonDay')
-  const html = renderToStaticMarkup(<HorizonWeek location={location} firstDay={firstDay}
+  const html = renderToStaticMarkup(<HorizonWeek location={location} startDate={date} firstDay={firstDay}
     profile={profile} onInspectDay={vi.fn()} />)
   expect(html).toContain('aria-expanded="false"')
   expect(html).not.toContain('Minimum continuous sun')
@@ -110,7 +110,7 @@ it('calculates only six days across opening and changing the minimum twice', () 
       if (counts.length === 3) update(60)
     }
   })
-  const html = renderToStaticMarkup(<HorizonWeek location={location} firstDay={firstDay}
+  const html = renderToStaticMarkup(<HorizonWeek location={location} startDate={date} firstDay={firstDay}
     profile={profile} onInspectDay={vi.fn()} />)
   expect(counts).toEqual([0, 0, 6, 6])
   expect(html.match(/class="eligible"/g)).toHaveLength(1)
@@ -124,7 +124,7 @@ it('uses the active skyline for every day, including after a flat reset', () => 
   })
   const high = horizon.createHorizonProfile([{ azimuthDeg: 0, altitudeDeg: 90 }])
   function render(skyline: horizon.HorizonProfile) {
-    return renderToStaticMarkup(<HorizonWeek location={location} profile={skyline}
+    return renderToStaticMarkup(<HorizonWeek location={location} startDate={date} profile={skyline}
       firstDay={syntheticDay(location, date, skyline)} onInspectDay={vi.fn()} />)
   }
   const blocked = render(high)
@@ -132,4 +132,63 @@ it('uses the active skyline for every day, including after a flat reset', () => 
   expect(blocked.match(/0 windows/g)).toHaveLength(7)
   expect(blocked).not.toContain('aria-label="Inspect ')
   expect(render(profile).match(/aria-label="Inspect /g)).toHaveLength(3)
+})
+
+function renderIntervals(zone: string, label: string, from: string, durationMs: number, minimum: MinimumWindowMinutes = 0) {
+  const site = { ...location, timezone: zone }
+  const startMs = Date.parse(from)
+  vi.spyOn(horizon, 'getHorizonDay').mockImplementation((station, day, skyline) =>
+    actualDay(station, day, skyline, (_, time) => ({
+      azimuthDeg: 0, altitudeDeg: +time >= startMs && +time < startMs + durationMs ? 20 : -1,
+    })))
+  const week = getHorizonWeek(site, label, profile)
+  const html = renderToStaticMarkup(
+    <WeekPlan week={week} location={site} minimum={minimum} onMinimumChange={vi.fn()} onInspectDay={vi.fn()} />,
+  )
+  return { week, html }
+}
+
+it('positions one elapsed hour across the Prague spring gap on a 23-hour band', () => {
+  const { html } = renderIntervals(location.timezone, '2026-03-29', '2026-03-29T00:30:00Z', 3_600_000)
+  expect(html).toContain('01:30:00 UTC+01:00 – 03:30:00 UTC+02:00 · 1h 0m 0s')
+  expect(html).toContain('23h day')
+  expect(html).toContain('left:6.5217')
+  expect(html).toContain('width:4.3478')
+})
+
+it('splits midnight into two equal windows and labels the exclusive next-day end', () => {
+  const { week, html } = renderIntervals('UTC', '2026-12-31', '2026-12-31T23:30:00Z', 3_600_000, 60)
+  expect(week.days.slice(0, 2).map(day => day.available && day.totalMs)).toEqual([1_800_000, 1_800_000])
+  expect(week.best).toMatchObject({ date: '2026-12-31', durationMs: 1_800_000 })
+  expect(html).toContain('23:30:00 UTC+00:00 – 2027-01-01 00:00:00 UTC+00:00')
+  expect(html).toContain('No window meets this minimum.')
+  expect(html).not.toContain('<button')
+})
+
+it('keeps a quarter-hour offset in the accessible name and includes exactly two hours', () => {
+  const { html } = renderIntervals('Asia/Kathmandu', '2026-01-12', '2026-01-12T00:15:00Z', 7_200_000, 120)
+  expect(html).toContain('aria-label="Inspect 2026-01-12 06:00:00 UTC+05:45 – 08:00:00 UTC+05:45"')
+})
+
+it('explains why a rounded 30 minutes can fall short of the minimum', () => {
+  const { html } = renderIntervals('UTC', date, '2026-10-24T08:00:00Z', 1_799_999, 30)
+  expect(html).toContain('30m 0s total')
+  expect(html).toContain('before rounding')
+  expect(html).toContain('Below minimum')
+  expect(html).not.toContain('<button')
+})
+
+it('opens on a skipped date without inventing a first day or losing the next one', () => {
+  const station = { ...location, timezone: 'Pacific/Apia' }
+  const calls = vi.spyOn(horizon, 'getHorizonDay').mockImplementation(syntheticDay)
+  driveState.mockImplementation((value, update) => {
+    if (value === false) update(true)
+  })
+  const html = renderToStaticMarkup(<HorizonWeek location={station} startDate="2011-12-30"
+    profile={profile} onInspectDay={vi.fn()} />)
+  expect(html).toContain('2011-12-30</strong> · Local date unavailable</li>')
+  expect(html.match(/<li>/g)).toHaveLength(7)
+  expect(calls.mock.calls.map(([, day]) => day)).toEqual([
+    '2011-12-31', '2012-01-01', '2012-01-02', '2012-01-03', '2012-01-04', '2012-01-05',
+  ])
 })

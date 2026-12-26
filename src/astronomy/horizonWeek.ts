@@ -32,6 +32,10 @@ export function isEligibleWindow(window: WeekWindow, minimum: MinimumWindowMinut
   return window.durationMs >= minimum * 60_000
 }
 
+export function isAvailableDate(date: string, timezone: string) {
+  return DateTime.fromISO(date, { zone: timezone }).toISODate() === date
+}
+
 function longerWindow(current: WeekWindow | null, candidate: WeekWindow): WeekWindow {
   if (!current || candidate.durationMs > current.durationMs ||
     (candidate.durationMs === current.durationMs && candidate.start < current.start)) return candidate
@@ -56,7 +60,7 @@ export function getHorizonWeek(
   let best: WeekWindow | null = null
   for (let index = 0; index < 7; index++) {
     const date = start.plus({ days: index }).toISODate()!
-    if (DateTime.fromISO(date, { zone: location.timezone }).toISODate() !== date) {
+    if (!isAvailableDate(date, location.timezone)) {
       days.push({ date, available: false })
       continue
     }

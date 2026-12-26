@@ -14,16 +14,17 @@ type InspectDay = (date: string, instant: Date) => void
 interface WeekProps {
   location: Location
   profile: HorizonProfile
-  firstDay: HorizonDay
+  startDate: string
+  firstDay?: HorizonDay
   onInspectDay: InspectDay
 }
 
-export const HorizonWeek = memo(function HorizonWeek({ location, profile, firstDay, onInspectDay }: WeekProps) {
+export const HorizonWeek = memo(function HorizonWeek({ location, profile, startDate, firstDay, onInspectDay }: WeekProps) {
   const [expanded, setExpanded] = useState(false)
   const [minimum, setMinimum] = useState<MinimumWindowMinutes>(0)
   const week = useMemo(() => expanded
-    ? getHorizonWeek(location, firstDay.timeline.date, profile, firstDay)
-    : null, [expanded, location, profile, firstDay])
+    ? getHorizonWeek(location, startDate, profile, firstDay)
+    : null, [expanded, location, profile, startDate, firstDay])
   return <section className="horizon-week">
     <h3><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       Seven-day direct sun planner <span aria-hidden="true">{expanded ? '−' : '+'}</span>
@@ -69,7 +70,7 @@ export function WeekPlan({ location, week, minimum, onMinimumChange, onInspectDa
     <p role="status">{best
       ? <>Best window · {best.date} · {range(best, location.timezone)} · {formatDuration(best.durationMs / 1000, true)}</>
       : week.best ? 'No window meets this minimum.' : 'No direct sun windows on the available dates.'}</p>
-    <p>Inspect a window to jump to its start. End times are excluded. Totals include all windows.</p>
+    <p>Inspect a window to jump to its start. End times are excluded. Totals include all windows. The minimum uses exact durations before rounding to seconds.</p>
     <ol className="week-days">
       {week.days.map(day => {
         if (!day.available) return <li key={day.date}><strong>{day.date}</strong> · Local date unavailable</li>

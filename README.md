@@ -75,6 +75,21 @@ Use **+ Add point** for each extra row. **Preview** updates the Sun Path mask, t
 - Select a coloured segment to inspect its start. Select either time in the table to inspect that boundary. Tab and Enter or Space work on the same buttons. **Compare** shows windows for two to four dates and opens the corresponding date and instant in **Today → INSPECT**. **NOW** resumes live updates.
 - Profiles stay in this browser under a versioned key containing station ID, coordinates and effective elevation (unknown counts as 0 m). Renaming preserves the profile. Switching stations or moving a station selects a separate profile. Unfinished drafts stay in memory for their original station and position until you save, cancel, reset or reload. A damaged record falls back to flat with a warning. Failed saves and resets apply only in the current session.
 
+### Find a continuous stretch of sun
+
+Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six rows follow its local calendar. Each band covers that day's actual elapsed time. The rows show every window, the count, the total and the longest stretch. **Best of the week** marks the longest individual window. Equal lengths favour the earlier UTC start. Even continuous polar daylight splits at local midnight.
+
+Choose **Minimum continuous sun** (0, 30, 60 or 120 minutes). Windows meeting the minimum, including exact matches, stay highlighted and have an **Inspect** button. Shorter windows still contribute to the daily total. Ranking, filtering and sums use elapsed milliseconds before rounding durations to seconds. For example, 1,799,999 ms displays as 30 minutes but falls below the 30-minute minimum.
+
+| Example | Windows | Total | Eligible at 60 min |
+| --- | --- | --- | --- |
+| Day 1 | 30 min and 45 min | 75 min | None |
+| Day 2 | 60 min | 60 min | 60 min (best) |
+
+With no other windows, a 120-minute minimum leaves no match. Select **Inspect** to move focus to Time Explorer at the exact start. The week now begins on that date. Times include UTC offsets and an end on another date includes that date. A skipped calendar date is marked unavailable and has no total. If selected first, its daily views stay hidden until you choose a valid date, inspect a later window or return to **NOW**.
+
+Changes to the station, observation date or active horizon (including previews, imports and resets) update the open plan. The same 30-second sampling limits as the daily view apply. The plan estimates clear-sky geometry only. It cannot predict cloud cover, energy yield or panel output.
+
 ### Transfer one horizon to another device
 
 1. On the desktop, select **Today → Direct sun**. Finish editing with **Preview → Save horizon**, or choose **Cancel** to keep the previous profile. **Export saved horizon** downloads `sun-center-horizon.json` for the active station. Export requires a successfully stored profile, including a saved flat horizon.
@@ -110,6 +125,25 @@ The live and inspected status in Direct sun and Sun Path uses the exact position
 1. Try the example in dark and light themes at 360 px and on a wide display. Check the time band, all window columns and offset labels. On the wide SVG, click the arc through the mask and step it with the arrow keys. A constant 45° horizon should reach halfway to the centre.
 2. Compare 2026-03-29 and 2026-10-25 in Europe/Prague. Check 23 h and 25 h tracks. Activate a boundary by keyboard, check the date and time in Today and return with NOW. Switch stations while previewing and verify that the draft disappears from the other station and returns at the original one.
 3. To measure scrubbing, count calls to `getHorizonDay` and `getYearSolarStatistics` after the profile and date have settled. In an offline Chromium test with the two-obstacle profile, 20 ArrowRight presses on the Today time slider within one date added **0 daily and 0 annual calls**. The selected instant changes independently of the memoized days.
+
+#### Planner walkthrough
+
+1. Use a synthetic station at 50° N, 14° E, elevation 0 m, in `Europe/Prague` with a flat horizon. Set 2026-03-29. Tab to the planner and press Enter. Check seven dates through April 4, a 23-hour first band and matching first-day windows in Direct sun. Repeat on 2026-10-25 for a 25-hour band.
+2. Tab to the minimum selector and change it. Check totals stay fixed. Activate a later window with Enter or Space. Verify focus moves to Time Explorer, **INSPECT** shows the selected date and start time, and the same start is selected in the daily table.
+3. With the planner open, import this matching file for the Prague test station. The 90° profile should remove all windows. Save it, then use **Edit horizon → Reset this station** to restore the flat results.
+
+   ```json
+   {"version":1,"station":{"latitude":50,"longitude":14,"elevationMeters":0},"points":[{"azimuthDeg":0,"altitudeDeg":90}]}
+   ```
+
+4. Select 2011-12-30 and switch to a synthetic station at 14° S, 172° W in `Pacific/Apia`. Check the first row says **Local date unavailable**, followed by December 31 exactly once. Select December 29 and then December 30 directly to exercise the date picker too.
+5. Check both themes, reduced motion and keyboard focus at 360 px and on a wide screen. Opening the planner should add no page-wide horizontal scroll.
+
+#### Planner measurements
+
+- In an offline Chromium test with a single React mount, a counter in `getHorizonDay` recorded one call with the planner closed and seven after opening. Two live ticks, a minimum change and four ArrowRight steps within the date left the count at seven. The active 90° import and flat reset each added seven calls. Development Strict Mode may repeat renders.
+- For a reproducible workload, use the Prague test station above on 2026-06-21 with one point per integer bearing from 0 to 359 and altitude `(bearing * 17) % 70` degrees. One offline Node 20.19.2 run timed with `performance.now()` around `getHorizonWeek` without a cached first day took **195 ms** for seven days and 297 windows. The longest began on June 27 at 13:09:10 UTC+02:00. This measurement excludes rendering and is machine-dependent.
+- Run `npm test -- src/astronomy/horizonWeek.test.ts src/components/HorizonWeek.test.tsx` to check the seven rows against independent daily calls, filter behaviour and call counts. No elapsed-time threshold is required.
 
 ## Astronomy and time handling
 
