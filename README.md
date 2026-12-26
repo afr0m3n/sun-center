@@ -77,16 +77,25 @@ Use **+ Add point** for each extra row. **Preview** updates the Sun Path mask, t
 
 ### Find a continuous stretch of sun
 
-Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six rows follow its local calendar. Each band covers that day's actual elapsed time. The rows show every window, the count, the total and the longest stretch. **Best of the week** marks the longest individual window. Equal lengths favour the earlier UTC start. Even continuous polar daylight splits at local midnight.
+Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six follow its local calendar. The station's time zone above the filters applies to both clock times and weekdays, even when your browser is in another zone.
 
-Choose **Minimum continuous sun** (0, 30, 60 or 120 minutes). Windows meeting the minimum, including exact matches, stay highlighted and have an **Inspect** button. Shorter windows still contribute to the daily total. Ranking, filtering and sums use elapsed milliseconds before rounding durations to seconds. For example, 1,799,999 ms displays as 30 minutes but falls below the 30-minute minimum.
+1. Choose **Weekdays** (Monday–Friday), **Weekend** or **All days**. Use the individual checkboxes to adjust the selection. Clearing every day leaves no matches.
+2. Keep **All day** or choose **Custom range**. For sun after work, try **Weekdays** with 16:00–18:00. For weekend mornings, try **Weekend** with 08:00–12:00. The start is included and the end excluded. Missing or equal times show an error and clear the winner.
+3. Set **Minimum continuous sun** to 0, 30, 60 or 120 minutes. Each stretch must reach the minimum **after** clipping to your hours. **Best of the week** marks the longest qualifying stretch. Ties favour the earlier UTC start.
+4. Choose **Inspect** to focus Time Explorer at the exact start of the qualifying stretch. The week now begins on that date. **Reset filters** restores all seven days, all day and 0 minutes. Filters stay in the mounted planner while collapsed and are never saved.
 
-| Example | Windows | Total | Eligible at 60 min |
-| --- | --- | --- | --- |
-| Day 1 | 30 min and 45 min | 75 min | None |
-| Day 2 | 60 min | 60 min | 60 min (best) |
+Each band spans the day's actual elapsed time. The background segments, window count and **total** cover all direct sun. Highlights and **eligible** count only qualifying stretches. Expand **Original sun windows** to check the unfiltered times when using a custom range or excluding a day. Short intersections appear as **Below minimum**. Sums and comparisons use elapsed milliseconds before rounding to seconds. For example, 1,799,999 ms displays as 30 minutes but falls below a 30-minute minimum.
 
-With no other windows, a 120-minute minimum leaves no match. Select **Inspect** to move focus to Time Explorer at the exact start. The week now begins on that date. Times include UTC offsets and an end on another date includes that date. A skipped calendar date is marked unavailable and has no total. If selected first, its daily views stay hidden until you choose a valid date, inspect a later window or return to **NOW**.
+| Synthetic direct sun | Available hours | Total | Eligible at 60 min | Eligible at 120 min |
+| --- | --- | --- | --- | --- |
+| 14:40–17:10 | 16:00–18:00 | 150 min | 16:00–17:10 (70 min) | None |
+| 08:00–08:30 and 09:00–09:45 | 08:00–12:00 | 75 min | None | None |
+
+**Overnight hours** apply separately to each selected date. Selecting only Monday with 22:00–02:00 includes Monday 00:00–02:00 and Monday 22:00–midnight. Tuesday morning requires selecting Tuesday. Even uninterrupted polar daylight splits at midnight.
+
+**Clock changes** skip missing minutes and include both occurrences of repeated minutes. With synthetic all-day sunlight in `Europe/Prague`, 01:45–03:15 lasts 30 minutes on 2026-03-29 and 150 minutes on 2026-10-25. On the latter date, 02:15–02:45 gives two separate 30-minute stretches, first UTC+02:00 and then UTC+01:00. Neither meets a 60-minute minimum. Times include offsets and an end on another date includes that date.
+
+A skipped date is marked unavailable and has no total. If selected first, its daily views stay hidden until you choose a valid date, inspect a later stretch or return to **NOW**. The underlying daily model assumes one continuous interval per date. Rare historical clock changes that briefly return to the previous date (for example, `America/St_Johns` on 2006-10-29) can misassign time between rows. Custom hours can only clip windows already in that row.
 
 Changes to the station, observation date or active horizon (including previews, imports and resets) update the open plan. The same 30-second sampling limits as the daily view apply. The plan estimates clear-sky geometry only. It cannot predict cloud cover, energy yield or panel output.
 
@@ -129,7 +138,7 @@ The live and inspected status in Direct sun and Sun Path uses the exact position
 #### Planner walkthrough
 
 1. Use a synthetic station at 50° N, 14° E, elevation 0 m, in `Europe/Prague` with a flat horizon. Set 2026-03-29. Tab to the planner and press Enter. Check seven dates through April 4, a 23-hour first band and matching first-day windows in Direct sun. Repeat on 2026-10-25 for a 25-hour band.
-2. Tab to the minimum selector and change it. Check totals stay fixed. Activate a later window with Enter or Space. Verify focus moves to Time Explorer, **INSPECT** shows the selected date and start time, and the same start is selected in the daily table.
+2. Use Tab and Space to select **Weekdays**, then Tab to **All day** and use the arrow keys to select **Custom range**. Try 15:00–17:00. Set the minimum to 60 minutes and check that original totals stay fixed as highlights change. Make both times equal and check that the winner and Inspect buttons disappear. Restore the range and activate a later qualifying stretch with Enter or Space. Verify focus moves to Time Explorer and **INSPECT** shows the selected date and clipped start. Choose **Reset filters**.
 3. With the planner open, import this matching file for the Prague test station. The 90° profile should remove all windows. Save it, then use **Edit horizon → Reset this station** to restore the flat results.
 
    ```json
@@ -142,8 +151,9 @@ The live and inspected status in Direct sun and Sun Path uses the exact position
 #### Planner measurements
 
 - In an offline Chromium test with a single React mount, a counter in `getHorizonDay` recorded one call with the planner closed and seven after opening. Two live ticks, a minimum change and four ArrowRight steps within the date left the count at seven. The active 90° import and flat reset each added seven calls. Development Strict Mode may repeat renders.
-- For a reproducible workload, use the Prague test station above on 2026-06-21 with one point per integer bearing from 0 to 359 and altitude `(bearing * 17) % 70` degrees. One offline Node 20.19.2 run timed with `performance.now()` around `getHorizonWeek` without a cached first day took **195 ms** for seven days and 297 windows. The longest began on June 27 at 13:09:10 UTC+02:00. This measurement excludes rendering and is machine-dependent.
-- Run `npm test -- src/astronomy/horizonWeek.test.ts src/components/HorizonWeek.test.tsx` to check the seven rows against independent daily calls, filter behaviour and call counts. No elapsed-time threshold is required.
+- In an offline Chromium test at the synthetic Apia station above, opening the planner on the skipped date took the daily call count from 1 to 7. With 12:00–13:00 selected, Space on the first **Inspect** focused Time Explorer at 2011-12-31 12:00 UTC+14:00. Changing date took the count to 14. Day presets, an individual checkbox, changing the minimum, invalid hours, resetting filters and an ArrowRight step within the date left it at 14.
+- For a reproducible workload, use the Prague test station above on 2026-06-21 with one point per integer bearing from 0 to 359 and altitude `(bearing * 17) % 70` degrees. In one offline Node 20.19.2 run, `getHorizonWeek` without a cached first day took **245 ms** for seven days and 297 windows. Filtering weekdays to 16:00–18:00 gave 35 stretches. Each weekday had over an hour in total within those hours, yet no single stretch lasted 30 minutes. With that minimum, `getHorizonAvailability` took **0.78 ms** per call (median of 100 warm runs with `performance.now()`). Rendering is excluded. Timings depend on the machine.
+- Run `npm test --offline -- src/astronomy/horizonWeek.test.ts src/astronomy/horizonAvailability.test.ts src/components/HorizonWeek.test.tsx src/components/HorizonAvailability.test.tsx` to check daily results, clipping against independent UTC minutes, Inspect targets and calculation counts. No elapsed-time threshold is required.
 
 ## Astronomy and time handling
 
