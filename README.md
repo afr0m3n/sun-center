@@ -110,6 +110,24 @@ To check the arithmetic by hand, give three ordinary dates one sun window each. 
 
 The planner measures elapsed time across clock changes using the annual windows. A repeated start shows both offsets and counts once if either succeeds. **Preferred** marks the first success or the longest unsuccessful attempt. Missing times and skipped dates stay in the denominator without an Inspect button. Unavailable dates are also counted separately. If a rollback briefly returns to yesterday, the attempt stops at that boundary, even if the recorded window continues.
 
+### How many more weekend mornings can I get by changing the start twice?
+
+After **Find best starts**, open **Seasonal sun plan** below the best fixed starts. It appears when at least one date matches. **Maximum start time changes** defaults to two. Compare the four limits from zero to three, then select one to see how many changes it actually uses. Each block gives the local start and the first and last selected dates, inclusive. Only dates that pass the filters count. Saturday and Sunday count separately.
+
+Try a synthetic garden at 50° N, 14° E, elevation 0 m, in `Europe/Prague`. In **Today → Direct sun → Edit horizon**, preview four points at (bearing, altitude) in degrees. Use (115, 0), (120, 70), (150, 70) and (155, 0). In **Year**, select **2028**, open **Annual direct sun map → Regular sun planner**, choose **Reset to weekends** and **Find best starts** (08:00–12:00, 45 minutes).
+
+The best fixed time is **12:00** with **86 of 106** dates. One change adds nothing. With two changes you gain **20 weekend days** and lose none. A third change adds nothing, so the plan stays the same.
+
+| Selected dates in 2028 | Local start | Matches |
+|---|---|---:|
+| Jan 1 – Mar 25 | 10:45 | 25/25 |
+| Mar 26 – Sep 17 | 08:00 | 51/51 |
+| Sep 23 – Dec 31 | 11:30 | 30/30 |
+
+Use **Seasonal dates** to page through **Gained**, **Lost** or **Still missed** dates. Each row shows what happened at both starts. **Inspect** opens the chosen occurrence and offset in Today. Return with **Back to annual direct sun map** to keep the limit, category and page. **Compare any start** changes only the regular comparison. Net gain always equals dates gained minus dates lost against the best fixed time.
+
+For a case with losses, try the seven-date fixture in `src/components/SeasonalSchedule.test.tsx`. June 1–2 and 6–7 have sun only from 08:00 to 08:45 UTC, June 3–5 only from 10:00 to 10:45 UTC. The four limits give **4, 5, 7, 7** matches. Switching from 08:00 to 10:00 on June 3 gains three dates but loses June 6 and 7, for a net gain of one. Returning to 08:00 on June 6 recovers both dates.
+
 ### Find a continuous stretch of sun
 
 Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six follow its local calendar. The station's time zone above the filters applies to both clock times and weekdays, even when your browser is in another zone.
@@ -190,6 +208,15 @@ Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonYear*.tes
 - Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonSchedule.test.ts src/components/HorizonSchedule.test.tsx src/components/HorizonYear.test.tsx`. The tests include the three windows above and an independent walk through UTC minutes using `Intl` for Prague, Lord Howe and Newfoundland.
 - At 320 px, Tab to **Regular sun planner**, press Enter, then Tab to **Find best starts** and press Enter. Expand the monthly summary, change **Show** with the arrow keys and activate **Inspect**. In an isolated offline Chromium 156 component check with synthetic dates and system fonts, both themes fit without horizontal scrolling.
 - For a search benchmark, prepare the 2028 garden year once with the 360-point profile above (12,781 direct sun windows). Select all 366 dates, all weekdays, 00:00–23:45 and 45 minutes. Warm up `getHorizonSchedule` once, then time 21 calls on the same year with `performance.now()`. The median for all 96 starts was **289 ms** in one offline Node 20.19.2 run, excluding annual calculation and rendering. **13:30** led with **44/366**. Timings vary by machine.
+
+#### Seasonal plan checks
+
+- Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/{horizonSchedule,seasonalSchedule}.test.ts src/components/{HorizonSchedule,SeasonalSchedule,HorizonYear}.test.tsx` in Bash. The ranking test checks all 4,096 four-date, three-start match matrices against all 81 daily assignments. The full-year test uses four distinct quarterly windows and checks all 96 starts.
+- At 320 px in both themes, Tab to **Seasonal sun plan**, press Enter, use the arrow keys to change the limit and select **Gained** under **Seasonal dates**. Check focus and activate **Inspect**. A component test counts one regular search and one seasonal calculation across 20 limit changes and reopening the detail.
+
+The first expansion uses every candidate from `getHorizonSchedule`, including starts outside the top five. For each date, limit and ending time, the optimizer compares continuing with switching from the previous date's best plan under the next lower limit. Ties favor fewer changes, then the lexicographically earlier sequence of block times, then earlier change dates. A return to a previous time is allowed. Each path holds at most four block starts. For D selected dates and C candidates, the four limits together take **O(D × C) time** and **O(C) working memory**. The cached plans add **O(D)** space and reference the existing **O(D × C)** daily rows. Switching limits selects a cached plan.
+
+For an isolated benchmark, reuse the 2028 dense-profile search above (366 dates × 96 starts). Call `getSeasonalSchedule(result)` once to warm up, then time 21 calls on the same result with `performance.now()`. One offline Node 20.19.2 run took **16.87 ms median** (15.69–18.67 ms) per call for all four plans including daily reconstruction. The scores were **44, 54, 64, 64**. This excludes the annual model, fixed search and rendering. Timings vary by machine.
 
 #### Planner walkthrough
 

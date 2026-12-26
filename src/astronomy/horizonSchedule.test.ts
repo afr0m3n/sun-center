@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getSeasonalSchedule } from './seasonalSchedule'
 import { defaultScheduleFilter, getHorizonSchedule, type ScheduleFilter } from './horizonSchedule'
 import { createHorizonProfile } from './horizon'
-import { getHorizonYearDay, type HorizonYearDay } from './horizonYear'
+import { getHorizonYearDay, horizonYearDates, type HorizonYearDay } from './horizonYear'
 
 const minute = 60_000
 const filter: ScheduleFilter = {
@@ -260,6 +260,28 @@ describe('regular starts on the station calendar', () => {
 })
 
 describe('seasonal plans from completed regular searches', () => {
+  it('reconstructs all four limits across 366 dates and 96 starts', () => {
+    // Each quarter has one distinct qualifying start. A plan with k blocks
+    // can cover at most the k longest quarters (91, 91, 92 and 92 days).
+    const days = horizonYearDates(2028).map(date => {
+      const quarter = Math.floor((Number(date.slice(5, 7)) - 1) / 3)
+      const start = [1395, 0, 960, 480][quarter]
+      return syntheticDay(date, start, start + 45)
+    })
+    const result = getHorizonSchedule({ year: 2028, days }, {
+      ...defaultScheduleFilter(2028), weekdays: allStarts.weekdays, earliest: '00:00', latest: '23:45',
+    })
+    expect(result.candidates).toHaveLength(96)
+    const { plans } = getSeasonalSchedule(result)!
+    expect(plans.map(plan => plan.matches)).toEqual([92, 184, 275, 366])
+    expect(plans.map(plan => plan.blocks.map(block => block.time))).toEqual([
+      ['08:00'], ['16:00', '08:00'], ['00:00', '16:00', '08:00'], ['23:15', '00:00', '16:00', '08:00'],
+    ])
+    expect(plans[3].blocks.map(block => [block.from, block.matches])).toEqual([
+      ['2028-01-01', 91], ['2028-04-01', 91], ['2028-07-01', 92], ['2028-10-01', 92],
+    ])
+  })
+
   it('uses the sixth-ranked start for the last date despite five stronger fixed starts', () => {
     const days = [
       syntheticDay('2026-06-01', 480, 585),
