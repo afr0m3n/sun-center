@@ -88,6 +88,28 @@ Try a synthetic garden at 50° N, 14° E, 0 m in `Europe/Prague`. For 2026 with 
 
 The annual horizon worker starts locally on expansion. **Cancel**, collapse or leave Year to stop a pending calculation. Reopen to start again or use **Retry** after an error. One completed year stays in memory across visits to Today. Moving or switching stations, changing time zone, year, horizon points or preview state invalidates it. Renaming a station, changing the query, moving the cursor and switching themes reuse the result.
 
+### When should I take coffee outside every weekend?
+
+In **Year → Annual direct sun map**, wait for the map and expand **Regular sun planner** below **Monthly totals**. Choose **Find best starts** to try 45 minutes on Saturdays and Sundays throughout the year, starting between 08:00 and 12:00 at the station.
+
+1. Adjust the dates within the selected year, the days of the week and the earliest and latest starts. Both ranges include their endpoints. Starts fall on quarter hours within one day. The latest start limits when you begin, so a 12:00 start can run until 12:45. Choose 15, 30, 45, 60, 90 or 120 minutes.
+2. Run the search. **Best starts** lists up to five times with at least one match, ordered by most matching dates and then earliest start. **Compare any start** includes times with zero matches. Open **Monthly matches** to see how the season affects your choice.
+3. Set **Show** to **Misses** or **Matches** and page through ten dates at a time. Each row gives the continuous sun from that start, capped at the requested length. A miss can mean night or shade at the start, a short window, crossing the date boundary, a missing clock time or an unavailable date.
+4. **Inspect** opens the exact occurrence in Today. **Back to annual direct sun map** keeps the comparison and page. Editing a filter clears the previous results. **Reset to weekends** restores the example. Searches reuse the completed map. Changing the station, year or active horizon resets the planner when the map data changes.
+
+Try the flat garden above in 2026. **08:15** is the earliest start that works on **104 of 104** weekend dates. Compare **08:00** and select **Misses**. On January 3 and 4 the Sun is still below the horizon at the start. These are clear-sky estimates subject to the daily sampling limits above.
+
+To check the arithmetic by hand, give three ordinary dates one sun window each. A full 45 minutes must fit in one window on the same local date. Finishing exactly at the window or day boundary works. Starting at the window end or spanning even a 1 ms gap fails.
+
+| Direct sun window | 08:00 start | 08:15 start | 08:30 start |
+|---|---:|---:|---:|
+| 08:00–09:00 | 45 min | 45 min | 30 min |
+| 08:15–09:00 | 0 min | 45 min | 30 min |
+| 08:30–09:15 | 0 min | 0 min | 45 min |
+| Matching dates | 1/3 | 2/3 | 1/3 |
+
+The planner measures elapsed time across clock changes using the annual windows. A repeated start shows both offsets and counts once if either succeeds. **Preferred** marks the first success or the longest unsuccessful attempt. Missing times and skipped dates stay in the denominator without an Inspect button. Unavailable dates are also counted separately. If a rollback briefly returns to yesterday, the attempt stops at that boundary, even if the recorded window continues.
+
 ### Find a continuous stretch of sun
 
 Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six follow its local calendar. The station's time zone above the filters applies to both clock times and weekdays, even when your browser is in another zone.
@@ -162,6 +184,12 @@ The live and inspected status in Direct sun and Sun Path uses the exact position
 These are single offline runs in sandboxed headless Chromium 156 with the Vite worker loaded from an in-memory data URL. Timings use `performance.now()` and include message delivery but exclude rendering. In a separate dense run, calling `terminate()` at day five returned within one clock tick (0 ms measured), with no further message during the next second. This measures the call, not thread teardown. Results vary by machine.
 
 Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonYear*.test.ts src/components/HorizonYear*.test.tsx` to check the model, independent Intl readings, canvas projection, Inspect, worker races and calculation counts.
+
+#### Regular sun planner checks
+
+- Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonSchedule.test.ts src/components/HorizonSchedule.test.tsx src/components/HorizonYear.test.tsx`. The tests include the three windows above and an independent walk through UTC minutes using `Intl` for Prague, Lord Howe and Newfoundland.
+- At 320 px, Tab to **Regular sun planner**, press Enter, then Tab to **Find best starts** and press Enter. Expand the monthly summary, change **Show** with the arrow keys and activate **Inspect**. In an isolated offline Chromium 156 component check with synthetic dates and system fonts, both themes fit without horizontal scrolling.
+- For a search benchmark, prepare the 2028 garden year once with the 360-point profile above (12,781 direct sun windows). Select all 366 dates, all weekdays, 00:00–23:45 and 45 minutes. Warm up `getHorizonSchedule` once, then time 21 calls on the same year with `performance.now()`. The median for all 96 starts was **289 ms** in one offline Node 20.19.2 run, excluding annual calculation and rendering. **13:30** led with **44/366**. Timings vary by machine.
 
 #### Planner walkthrough
 

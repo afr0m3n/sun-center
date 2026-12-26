@@ -66,15 +66,28 @@ function validDate(label: string, year: number) {
   return date.year === year && date.toISODate() === label
 }
 
-function evaluateOccurrence(
-  day: Extract<HorizonYearDay, { available: true }>, reading: HorizonOccurrence, durationMs: number,
-): ScheduleOccurrence {
+type AvailableDay = Extract<HorizonYearDay, { available: true }>
+
+// Under each offset, only [local midnight, next midnight) belongs to this date.
+// Join touching pieces across DST, but stop if the clock returns to yesterday.
+function continuousDateEnd(day: AvailableDay, start: number) {
+  let end = start
+  for (const span of day.spans) {
+    if (span.end <= end) continue
+    if (Math.max(span.start, span.originMs) > end) break
+    end = Math.min(span.end, span.originMs + 1440 * minuteMs)
+    if (end < span.end) break
+  }
+  return end
+}
+
+function evaluateOccurrence(day: AvailableDay, reading: HorizonOccurrence, durationMs: number): ScheduleOccurrence {
   if (reading.state !== 'direct') return { ...reading, outcome: reading.state, achievedMs: 0 }
 
   const start = +reading.instant
   // A direct reading is inside exactly one window. Never bridge a gap, even of 1 ms.
   const window = day.windows.find(item => +item.start <= start && start < +item.end)!
-  const end = +day.timeline.end
+  const end = continuousDateEnd(day, start)
   const achievedMs = Math.min(durationMs, +window.end - start, end - start)
   const outcome = achievedMs === durationMs ? 'match' : start + durationMs > end ? 'past-day' : 'short-window'
   return { ...reading, outcome, achievedMs }

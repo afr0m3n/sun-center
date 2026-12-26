@@ -61,6 +61,13 @@ describe('regular direct sun starts', () => {
     expect(result.candidates).toMatchObject([{ time: '08:15', selected: 1, matches: 1 }])
   })
 
+  it('distinguishes a range with no selected weekdays from a search with zero hits', () => {
+    const result = getHorizonSchedule(year, { ...filter, weekdays: [6, 7] })
+    expect(result.error).toContain('No dates')
+    expect(result.candidates).toEqual([])
+    expect(result.top).toEqual([])
+  })
+
   it('allows the exact end of the year but never carries a session into January', () => {
     const day = syntheticDay('2026-12-31', 0, 1440)
     const result = getHorizonSchedule({ year: 2026, days: [day] }, {
@@ -163,9 +170,10 @@ describe('regular starts on the station calendar', () => {
     ['Europe/Prague', '2026-10-25', '2026-10-25T00:00Z', '2026-10-25T02:14:59.999Z'],
     ['Australia/Lord_Howe', '2026-04-05', '2026-04-04T15:15Z', '2026-04-04T16:00Z'],
     ['Australia/Lord_Howe', '2026-10-04', '2026-10-03T15:15Z', '2026-10-03T16:00Z'],
+    ['America/St_Johns', '2006-10-29', '2006-10-29T02:30Z', '2006-10-29T04:15Z'],
   ])('agrees with UTC enumeration for every quarter hour in %s on %s', (zone, date, from, to) => {
     const day = litDay(zone, date, from, to)
-    const result = getHorizonSchedule({ year: 2026, days: [day] }, { ...allStarts, from: date, to: date })
+    const result = getHorizonSchedule({ year: Number(date.slice(0, 4)), days: [day] }, { ...allStarts, from: date, to: date })
     expect(result.candidates.map(({ time, matches, days }) => ({
       time, matches, attempts: days[0].occurrences.map(({ instant, achievedMs }) => ({ instant, achievedMs })),
     }))).toEqual(referenceStarts(zone, date, from, to))
@@ -184,6 +192,19 @@ describe('regular starts on the station calendar', () => {
         { instant: new Date('2006-10-29T03:30Z'), achievedMs: minute, outcome: 'short-window' },
       ] }],
     }])
+    expect(result.top).toEqual([])
+  })
+
+  it('prefers the longer failed attempt when neither repeated start qualifies', () => {
+    const date = '2026-10-25'
+    const day = litDay('Europe/Prague', date, '2026-10-25T01:30Z', '2026-10-25T02:10Z')
+    const result = getHorizonSchedule({ year: 2026, days: [day] }, {
+      ...allStarts, from: date, to: date, earliest: '02:30', latest: '02:30',
+    })
+    const row = result.candidates[0].days[0]
+    expect(row.occurrences.map(item => item.achievedMs)).toEqual([0, 40 * minute])
+    expect(row.preferred).toBe(row.occurrences[1])
+    expect(row).toMatchObject({ outcome: 'short-window', achievedMs: 40 * minute })
     expect(result.top).toEqual([])
   })
 
