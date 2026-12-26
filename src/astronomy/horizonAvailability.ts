@@ -57,7 +57,7 @@ function clockRanges(filter: AvailabilityFilter, weekdays: ReadonlySet<number>):
 
 // Probe the real timeline in hourly steps. Bisect a change to the first
 // millisecond of the new offset, regardless of the size of the clock jump.
-function* offsetSpans(timeline: CivilDayTimeline) {
+export function* offsetSpans(timeline: CivilDayTimeline) {
   const zone = DateTime.fromJSDate(timeline.start, { zone: timeline.timezone }).zone
   const end = +timeline.end
   let start = +timeline.start
