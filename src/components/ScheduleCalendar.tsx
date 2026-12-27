@@ -51,7 +51,14 @@ function download(calendar: Preview) {
 }
 
 function interval(event: CalendarEvent, zone: string) {
-  const local = (date: Date) => DateTime.fromJSDate(date, { zone }).toFormat("yyyy-MM-dd HH:mm 'UTC'ZZ")
+  function local(date: Date) {
+    const value = DateTime.fromJSDate(date, { zone })
+    const clock = value.toFormat(value.second ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd HH:mm')
+    // Luxon's ZZ omits the seconds of historical UTC offsets.
+    const seconds = Math.round(Math.abs(value.offset) * 60) % 60
+    const suffix = seconds ? ':' + String(seconds).padStart(2, '0') : ''
+    return `${clock} UTC${value.toFormat('ZZ')}${suffix}`
+  }
   return `${local(event.start)} – ${local(event.end)}`
 }
 

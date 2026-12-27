@@ -293,6 +293,48 @@ it.each([
   vi.runAllTimers()
 })
 
+it.each([
+  ['1890-06-01', 'Europe/Prague', 3464, '+00:57:44', '07:02:16', '07:47:16'],
+  ['1880-06-06', 'America/New_York', -17762, '-04:56:02', '12:56:02', '13:41:02'],
+] as const)('shows the full historical UTC offset on %s in %s', async (
+  date, timezone, offsetSeconds, offset, utcStart, utcEnd,
+) => {
+  const { create } = browser()
+  const day = fixedOffsetDay(date, 8, timezone, offsetSeconds / 60)
+  const ui = openPlanner([day], timezone, {
+    ...defaultScheduleFilter(Number(date.slice(0, 4))), from: date, to: date,
+  })
+  expect(ui.html()).toContain(`First: ${date} 08:00 UTC${offset} – ${date} 08:45 UTC${offset}`)
+  ui.save()
+  expect(await readDownload(create.mock.calls[0][0] as Blob)).toMatchObject([{
+    start: Date.parse(date + 'T' + utcStart + 'Z'), end: Date.parse(date + 'T' + utcEnd + 'Z'),
+  }])
+})
+
+it('shows local end seconds when the seasonal window crosses the 1916 Dublin rollback', async () => {
+  const { create } = browser()
+  const date = '1916-10-01'
+  const timezone = 'Europe/Dublin'
+  const start = Date.parse('1916-09-30T23:25:21Z')
+  const change = Date.parse('1916-10-01T02:25:21Z')
+  const end = Date.parse('1916-10-02T00:00:00Z')
+  const windows = [{ start: new Date(start), end: new Date(end) }]
+  const ui = openPlanner([{
+    date, available: true, windows, daylight: windows, directMs: end - start, shadedMs: 0,
+    timeline: { date, timezone, start: new Date(start), end: new Date(end), durationSeconds: (end - start) / 1000 },
+    spans: [
+      { start, end: change, offset: 34 + 39 / 60, originMs: start },
+      { start: change, end, offset: 0, originMs: Date.parse('1916-10-01T00:00:00Z') },
+    ],
+  }], timezone, { ...defaultScheduleFilter(1916), from: date, to: date, earliest: '02:15', latest: '02:15' })
+  ui.plan('seasonal')
+  expect(ui.html()).toContain('Last: 1916-10-01 02:15 UTC+00:34:39 – 1916-10-01 02:25:21 UTC+00:00')
+  ui.save()
+  expect(await readDownload(create.mock.calls[0][0] as Blob)).toMatchObject([{
+    start: Date.parse('1916-10-01T01:40:21Z'), end: change,
+  }])
+})
+
 it('distinguishes different durations at the same start in the preview and the file', async () => {
   const { create } = browser()
   const days = [fixedOffsetDay('2026-06-06', 8, 'UTC', 0, 120)]
