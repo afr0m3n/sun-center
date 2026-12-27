@@ -11,9 +11,9 @@ const options = { ...defaultScheduleFilter(2026), timezone }
 const now = new Date('2026-01-02T03:04:05.678Z')
 
 // Synthetic direct sun windows on real civil timelines. No solar model involved.
-function day(date: string, from: string, to: string): HorizonYearDay {
+function day(date: string, from: string, to: string, zone = timezone): Extract<HorizonYearDay, { available: true }> {
   const timeline = createCivilDayTimeline({
-    id: 'test', name: 'Test', timezone, latitude: 50, longitude: 14, elevationMeters: 0,
+    id: 'test', name: 'Test', timezone: zone, latitude: 50, longitude: 14, elevationMeters: 0,
   }, date)
   const windows = [{ start: new Date(from), end: new Date(to) }]
   const midnight = Date.parse(date + 'T00:00Z')
@@ -103,6 +103,78 @@ describe('calendar preview from selected schedule rows', () => {
       })
     },
   )
+})
+
+describe('station dates at calendar boundaries', () => {
+  function preview(days: HorizonYearDay[], timezone: string, time: string) {
+    const year = Number(days[0].date.slice(0, 4))
+    const filter = {
+      ...defaultScheduleFilter(year), from: days[0].date, to: days.at(-1)!.date,
+      earliest: time, latest: time, weekdays: [1, 2, 3, 4, 5, 6, 7] as const,
+    }
+    const plan = getHorizonSchedule({ year, days }, filter).candidates[0]
+    return getScheduleCalendar(plan, { ...filter, timezone })
+  }
+
+  it.each([
+    ['Atlantic/Canary', '2026-07-01', '00:30', '2026-06-30T23:30Z', '2026-07-01T00:15Z'],
+    ['Asia/Kolkata', '2028-02-29', '00:15', '2028-02-28T18:45Z', '2028-02-28T19:30Z'],
+    ['UTC', '2028-12-31', '23:15', '2028-12-31T23:15Z', '2029-01-01T00:00Z'],
+  ])('includes %s %s at %s even when a UTC endpoint falls outside the range', (zone, date, time, from, to) => {
+    const calendar = preview([day(date, from, to, zone)], zone, time)
+    expect(calendar).toEqual({
+      error: null, skipped: [], events: [{ date, start: new Date(from), end: new Date(to) }],
+    })
+  })
+
+  it('exports only the first Prague 02:30 when both occurrences fit', () => {
+    const both = day('2026-10-25', '2026-10-25T00:30Z', '2026-10-25T02:15Z')
+    expect(preview([both], timezone, '02:30')).toEqual({
+      error: null, skipped: [], events: [{
+        date: both.date, start: new Date('2026-10-25T00:30Z'), end: new Date('2026-10-25T01:15Z'),
+      }],
+    })
+  })
+
+  it('keeps the dates on either side of the skipped Friday in Apia', () => {
+    const zone = 'Pacific/Apia'
+    const calendar = preview([
+      day('2011-12-29', '2011-12-29T18:00Z', '2011-12-29T18:45Z', zone),
+      { date: '2011-12-30', available: false },
+      day('2011-12-31', '2011-12-30T18:00Z', '2011-12-30T18:45Z', zone),
+    ], zone, '08:00')
+    expect(calendar).toEqual({
+      error: null, skipped: [{ date: '2011-12-30', reason: 'unavailable-date' }],
+      events: [
+        { date: '2011-12-29', start: new Date('2011-12-29T18:00Z'), end: new Date('2011-12-29T18:45Z') },
+        { date: '2011-12-31', start: new Date('2011-12-30T18:00Z'), end: new Date('2011-12-30T18:45Z') },
+      ],
+    })
+  })
+
+  it('distinguishes polar night, shade and a window short by one millisecond', () => {
+    const dark = day('2026-12-20', '2026-12-20T11:00Z', '2026-12-20T11:45Z')
+    const shaded = day('2026-12-21', '2026-12-21T11:00Z', '2026-12-21T11:45Z')
+    const short = day('2026-12-22', '2026-12-22T11:00Z', '2026-12-22T11:44:59.999Z')
+    expect(preview([
+      { ...dark, windows: [], daylight: [], directMs: 0 },
+      { ...shaded, windows: [], directMs: 0, shadedMs: 45 * 60_000 },
+      short,
+    ], timezone, '12:00')).toEqual({
+      error: null, events: [], skipped: [
+        { date: dark.date, reason: 'night' },
+        { date: shaded.date, reason: 'shaded' },
+        { date: short.date, reason: 'short-window' },
+      ],
+    })
+  })
+
+  it('omits a match ending in UTC year 10000 before offering it for download', () => {
+    const last = day('9999-12-31', '9999-12-31T23:15Z', '+010000-01-01T00:00Z', 'UTC')
+    expect(preview([last], 'UTC', '23:15')).toEqual({
+      error: null, events: [], skipped: [{ date: last.date, reason: expect.any(String) }],
+    })
+  })
 })
 
 describe('iCalendar export', () => {
