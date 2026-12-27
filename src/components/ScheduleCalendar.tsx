@@ -17,6 +17,7 @@ const reasons: Record<CalendarSkipReason, string> = {
   'ambiguous-time': 'Repeated time without a confirmed start',
   'invalid-instant': 'Start time could not be verified',
   'duration-mismatch': 'Requested duration could not be verified',
+  'utc-year-out-of-range': 'UTC start or end is outside the calendar year range',
 }
 
 export interface CalendarState {

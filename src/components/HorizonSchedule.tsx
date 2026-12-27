@@ -43,8 +43,13 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
     const comparison = result && getSeasonalSchedule(result)
     if (comparison) return { comparison, expanded: false, limit: 2, show: 'all', page: 0 }
   }
-  function select(candidate: ScheduleCandidate) {
-    onChange({ ...current, candidate, page: 0 })
+  function clearDownloadError(plan: CalendarState['plan']) {
+    const { calendar } = current
+    return calendar?.plan === plan && calendar.failed ? { ...calendar, failed: false } : calendar
+  }
+  function select(next: ScheduleCandidate) {
+    const calendar = next === candidate ? current.calendar : clearDownloadError('fixed')
+    onChange({ ...current, candidate: next, calendar, page: 0 })
   }
   const days = candidate?.days ?? []
   const dates = show === 'All dates' ? days : days.filter(day =>
@@ -113,7 +118,10 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
               const seasonal = seasonalPlan()
               if (seasonal) onChange({ ...current, seasonal: { ...seasonal, expanded: !seasonal.expanded } })
             }}
-            onChange={seasonal => onChange({ ...current, seasonal })} onInspectDay={onInspectDay} />
+            onChange={seasonal => {
+              const calendar = seasonal.limit === current.seasonal?.limit ? current.calendar : clearDownloadError('seasonal')
+              onChange({ ...current, seasonal, calendar })
+            }} onInspectDay={onInspectDay} />
         </> : <p>No start matches the requested duration on any selected date.</p>}
         <div className="sun-controls">
           <label>Compare any start

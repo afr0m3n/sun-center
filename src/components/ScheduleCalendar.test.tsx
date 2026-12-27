@@ -263,6 +263,36 @@ async function readDownload(blob: Blob) {
   return events
 }
 
+it.each([
+  ['2026-03-29', '01:45', '03:30', 60, 120, '00:45', '01:30'],
+  ['2026-10-25', '02:30', '02:15', 120, 60, '00:30', '01:15'],
+] as const)('keeps 45 elapsed minutes across the Prague offset change on %s', async (
+  date, time, finish, before, after, utcStart, utcEnd,
+) => {
+  const { create } = browser()
+  const timezone = 'Europe/Prague'
+  const midnight = Date.parse(date + 'T00:00Z')
+  const change = Date.parse(date + 'T01:00Z')
+  const start = midnight - before * 60_000
+  const originMs = midnight - after * 60_000
+  const end = originMs + 86_400_000
+  const windows = [{ start: new Date(start), end: new Date(end) }]
+  const ui = openPlanner([{
+    date, available: true, windows, daylight: windows, directMs: end - start, shadedMs: 0,
+    timeline: { date, timezone, start: new Date(start), end: new Date(end), durationSeconds: (end - start) / 1000 },
+    spans: [{ start, end: change, offset: before, originMs: start }, { start: change, end, offset: after, originMs }],
+  }], timezone, { ...defaultScheduleFilter(2026), from: date, to: date, earliest: time, latest: time })
+  const html = ui.html()
+  expect(html).toContain('1 event · 45 min each · Europe/Prague')
+  expect(html).toContain(`${date} ${time} UTC+0${before / 60}:00 – ${date} ${finish} UTC+0${after / 60}:00`)
+  ui.save()
+  const events = await readDownload(create.mock.calls[0][0] as Blob)
+  expect(events).toMatchObject([{
+    start: Date.parse(date + 'T' + utcStart + 'Z'), end: Date.parse(date + 'T' + utcEnd + 'Z'),
+  }])
+  vi.runAllTimers()
+})
+
 it('distinguishes different durations at the same start in the preview and the file', async () => {
   const { create } = browser()
   const days = [fixedOffsetDay('2026-06-06', 8, 'UTC', 0, 120)]

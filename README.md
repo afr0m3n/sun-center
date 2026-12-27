@@ -128,6 +128,18 @@ Use **Seasonal dates** to page through **Gained**, **Lost** or **Still missed** 
 
 For a case with losses, try the seven-date fixture in `src/components/SeasonalSchedule.test.tsx`. June 1–2 and 6–7 have sun only from 08:00 to 08:45 UTC, June 3–5 only from 10:00 to 10:45 UTC. The four limits give **4, 5, 7, 7** matches. Switching from 08:00 to 10:00 on June 3 gains three dates but loses June 6 and 7, for a net gain of one. Returning to 08:00 on June 6 recovers both dates.
 
+### How do I put matching dates on my phone?
+
+1. In **Year → Annual direct sun map → Regular sun planner**, choose the weekdays, date range and duration, then **Find best starts**. Open **Calendar export (.ics)** below **Compare any start**.
+2. Choose **Fixed** to use the start selected in **Compare any start**, or **Seasonal** to use the daily starts for the chosen **Maximum changes**. The seasonal limit is shared with **Seasonal sun plan**.
+3. Set **Export from** and **Export through** within the search dates. Both station dates are included. Narrowing the range keeps the original plan. Pagination and the **Show** and **Seasonal dates** filters only affect the lists.
+4. Check the count, duration and first and last intervals in the station's time zone. Open **Skipped dates and reasons** for selected days without a usable interval. A repeated time uses the planner's preferred successful occurrence once. Missing or unconfirmed times are skipped. Download is disabled if no dates qualify.
+5. Choose **Download .ics** to save `direct-sun.ics` locally. In a calendar app that supports iCalendar import, select the file from Downloads, choose the destination calendar and confirm the import. If your phone offers an **Open with** menu, you can select the calendar app there.
+
+The browser creates the file without contacting a calendar service or opening an app. Each event represents a geometric possibility under the current horizon. Weather is unknown. The file omits station details and coordinates. Times are stored in UTC, so a phone set to another zone may show a different time or date.
+
+**Import once into a separate calendar.** The file is a snapshot. Later changes to the plan do not update imported events. Identical UTC intervals keep their IDs, but some apps create duplicates on repeat imports. To replace a plan, remove the previous batch from its dedicated calendar first.
+
 ### Find a continuous stretch of sun
 
 Open **Today → Direct sun → Seven-day direct sun planner**. The first row is the observation date at the active station. The next six follow its local calendar. The station's time zone above the filters applies to both clock times and weekdays, even when your browser is in another zone.
@@ -217,6 +229,17 @@ Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/horizonYear*.tes
 The first expansion uses every candidate from `getHorizonSchedule`, including starts outside the top five. For each date, limit and ending time, the optimizer compares continuing with switching from the previous date's best plan under the next lower limit. Ties favor fewer changes, then the lexicographically earlier sequence of block times, then earlier change dates. A return to a previous time is allowed. Each path holds at most four block starts. For D selected dates and C candidates, the four limits together take **O(D × C) time** and **O(C) working memory**. The cached plans add **O(D)** space and reference the existing **O(D × C)** daily rows. Switching limits selects a cached plan.
 
 For an isolated benchmark, reuse the 2028 dense-profile search above (366 dates × 96 starts). Call `getSeasonalSchedule(result)` once to warm up, then time 21 calls on the same result with `performance.now()`. One offline Node 20.19.2 run took **16.87 ms median** (15.69–18.67 ms) per call for all four plans including daily reconstruction. The scores were **44, 54, 64, 64**. This excludes the annual model, fixed search and rendering. Timings vary by machine.
+
+#### Calendar export checks without an account
+
+- In the synthetic 2028 Prague garden example above, select **Seasonal**, two changes and March 25–26. Expect two 45-minute events, Saturday at 10:45 UTC+01:00 and Sunday at 08:00 UTC+02:00. Open the downloaded file in a local text editor. Count two `BEGIN:VEVENT` lines and compare the UTC fields below. No import is required.
+
+| Station date | DTSTART | DTEND |
+|---|---|---|
+| March 25 | `20280325T094500Z` | `20280325T103000Z` |
+| March 26 | `20280326T060000Z` | `20280326T064500Z` |
+
+- Run `TZ=America/Los_Angeles npm test --offline -- src/astronomy/scheduleCalendar.test.ts src/components/ScheduleCalendar.test.tsx`. The tests read the downloaded Blob independently, check both Prague clock changes and compare a synthetic leap year's 366 UTC intervals and unique IDs across two downloads (16,470 minutes per file).
 
 #### Planner walkthrough
 

@@ -7,7 +7,7 @@ export interface CalendarOptions extends Pick<ScheduleFilter, 'from' | 'to' | 'd
 }
 
 export type CalendarSkipReason = Exclude<ScheduleDay['outcome'], 'match'>
-  | 'ambiguous-time' | 'invalid-instant' | 'duration-mismatch'
+  | 'ambiguous-time' | 'invalid-instant' | 'duration-mismatch' | 'utc-year-out-of-range'
 
 export interface CalendarEvent {
   /** Station date, independent of the UTC date of either instant. */
@@ -24,6 +24,12 @@ export interface ScheduleCalendar {
 
 function validDate(label: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(label) && DateTime.fromISO(label, { zone: 'utc' }).isValid
+}
+
+// iCalendar DATE-TIME has a four-digit year, even when UTC crosses New Year.
+function hasCalendarYear(instant: Date) {
+  const year = instant.getUTCFullYear()
+  return year >= 0 && year <= 9999
 }
 
 function calendarEntry(day: ScheduleDay, time: string, zone: string, durationMs: number): CalendarEvent | CalendarSkipReason {
@@ -43,7 +49,9 @@ function calendarEntry(day: ScheduleDay, time: string, zone: string, durationMs:
       start.offset !== preferred.offsetMinutes) return 'invalid-instant'
 
   // Elapsed duration remains constant even if the offset changes inside the window.
-  return { date, start: start.toJSDate(), end: new Date(start.toMillis() + durationMs) }
+  const end = new Date(start.toMillis() + durationMs)
+  if (!hasCalendarYear(preferred.instant) || !hasCalendarYear(end)) return 'utc-year-out-of-range'
+  return { date, start: start.toJSDate(), end }
 }
 
 /** Both plans already contain only selected weekdays, in local date order. */
@@ -75,6 +83,7 @@ export function getScheduleCalendar(
 }
 
 function utc(instant: Date) {
+  if (!hasCalendarYear(instant)) throw new RangeError('Invalid UTC year for iCalendar.')
   return instant.toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z'
 }
 

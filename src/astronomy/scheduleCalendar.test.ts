@@ -172,13 +172,23 @@ describe('station dates at calendar boundaries', () => {
   it('omits a match ending in UTC year 10000 before offering it for download', () => {
     const last = day('9999-12-31', '9999-12-31T23:15Z', '+010000-01-01T00:00Z', 'UTC')
     expect(preview([last], 'UTC', '23:15')).toEqual({
-      error: null, events: [], skipped: [{ date: last.date, reason: expect.any(String) }],
+      error: null, events: [], skipped: [{ date: last.date, reason: 'utc-year-out-of-range' }],
     })
+  })
+
+  it('still offers the preceding quarter-hour slot in the last four-digit year', () => {
+    const last = day('9999-12-31', '9999-12-31T23:00Z', '9999-12-31T23:45Z', 'UTC')
+    const file = serializeScheduleCalendar(preview([last], 'UTC', '23:00'), now)
+    expect(file).toContain('DTSTART:99991231T230000Z\r\nDTEND:99991231T234500Z\r\n')
   })
 })
 
 describe('iCalendar export', () => {
   const calendar = getScheduleCalendar(search([autumn], '02:30').top[0], options)
+
+  it('rejects an export clock outside the four-digit UTC year range', () => {
+    expect(() => serializeScheduleCalendar(calendar, new Date('+010000-01-01T00:00Z'))).toThrow(RangeError)
+  })
 
   it('uses UTC seconds, CRLF and an interval identity independent of the export clock', () => {
     const file = serializeScheduleCalendar(calendar, now)
