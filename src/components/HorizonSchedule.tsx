@@ -5,6 +5,8 @@ import {
 import type { HorizonYear } from '../astronomy/horizonYear'
 import { months } from '../astronomy/horizonYearGrid'
 import { renderScheduleDay } from './ScheduleDayList'
+import { ScheduleCalendar, type CalendarState } from './ScheduleCalendar'
+import { getSeasonalSchedule } from '../astronomy/seasonalSchedule'
 import { SeasonalSchedule, type SeasonalState } from './SeasonalSchedule'
 
 const weekdays = [1, 2, 3, 4, 5, 6, 7] as const
@@ -17,6 +19,7 @@ export interface ScheduleState {
   result?: SearchResult
   candidate?: ScheduleCandidate
   seasonal?: SeasonalState
+  calendar?: CalendarState
   page: number
   show: 'All dates' | 'Matches' | 'Misses'
 }
@@ -34,6 +37,11 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
   const { expanded, filter, result, candidate, page, show } = current
   function edit(changes: Partial<ScheduleFilter>) {
     onChange({ expanded, filter: { ...filter, ...changes }, page: 0, show: 'All dates' })
+  }
+  function seasonalPlan(): SeasonalState | undefined {
+    if (current.seasonal) return current.seasonal
+    const comparison = result && getSeasonalSchedule(result)
+    if (comparison) return { comparison, expanded: false, limit: 2, show: 'all', page: 0 }
   }
   function select(candidate: ScheduleCandidate) {
     onChange({ ...current, candidate, page: 0 })
@@ -100,7 +108,11 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
             {result.top.map(item => <button key={item.time} aria-pressed={candidate === item}
               onClick={() => select(item)}>{item.time} · {item.matches}/{item.selected}</button>)}
           </div>
-          <SeasonalSchedule result={result} state={current.seasonal} timezone={year.timezone}
+          <SeasonalSchedule state={current.seasonal} timezone={year.timezone}
+            onToggle={() => {
+              const seasonal = seasonalPlan()
+              if (seasonal) onChange({ ...current, seasonal: { ...seasonal, expanded: !seasonal.expanded } })
+            }}
             onChange={seasonal => onChange({ ...current, seasonal })} onInspectDay={onInspectDay} />
         </> : <p>No start matches the requested duration on any selected date.</p>}
         <div className="sun-controls">
@@ -114,6 +126,13 @@ export function HorizonSchedule({ year, state, onChange, onInspectDay }: Props) 
           <strong>{candidate.time} · {filter.durationMinutes} min · {candidate.matches} of {candidate.selected} dates match</strong>
           <div>Unavailable dates included in total: {candidate.unavailable}</div>
         </div>
+        <ScheduleCalendar filter={filter} timezone={year.timezone} candidate={candidate}
+          canUseSeasonal={result.top.length > 0} seasonal={current.seasonal} state={current.calendar}
+          onChange={(calendar, limit) => {
+            let seasonal = calendar?.plan === 'seasonal' ? seasonalPlan() : current.seasonal
+            if (seasonal && limit !== undefined) seasonal = { ...seasonal, limit, page: 0 }
+            onChange({ ...current, seasonal, calendar })
+          }} />
         <details>
           <summary>Monthly matches for {candidate.time}</summary>
           <ul className="schedule-months">

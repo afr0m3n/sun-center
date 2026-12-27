@@ -1,7 +1,4 @@
-import type { HorizonSchedule } from '../astronomy/horizonSchedule'
-import {
-  getSeasonalSchedule, type ChangeLimit, type SeasonalSchedule as Comparison,
-} from '../astronomy/seasonalSchedule'
+import type { ChangeLimit, SeasonalSchedule as Comparison } from '../astronomy/seasonalSchedule'
 import { renderScheduleDay } from './ScheduleDayList'
 
 const labels = { gained: 'Gained', lost: 'Lost', missed: 'Still missed', retained: 'Matched by both' }
@@ -16,7 +13,7 @@ export interface SeasonalState {
 }
 
 interface Props {
-  result: HorizonSchedule
+  onToggle: () => void
   timezone: string
   state?: SeasonalState
   onChange: (state: SeasonalState) => void
@@ -27,15 +24,9 @@ function count(n: number, unit: string) {
   return `${n} ${unit}${n === 1 ? '' : 's'}`
 }
 
-export function SeasonalSchedule({ result, timezone, state, onChange, onInspectDay }: Props) {
-  function toggle() {
-    if (state) return onChange({ ...state, expanded: !state.expanded })
-    const comparison = getSeasonalSchedule(result)
-    if (comparison) onChange({ comparison, expanded: true, limit: 2, show: 'all', page: 0 })
-  }
-
+export function SeasonalSchedule({ onToggle, timezone, state, onChange, onInspectDay }: Props) {
   return <section className="seasonal-schedule">
-    <h4><button aria-expanded={state?.expanded ?? false} onClick={toggle}>
+    <h4><button aria-expanded={state?.expanded ?? false} onClick={onToggle}>
       Seasonal sun plan <span aria-hidden="true">{state?.expanded ? '−' : '+'}</span>
     </button></h4>
     {state?.expanded && renderPlan(state, timezone, onChange, onInspectDay)}
