@@ -58,3 +58,45 @@ describe('station moment', () => {
     expect(moments).toEqual([null, null, expect.objectContaining({ localTime: '12:00:00' })])
   })
 })
+
+describe('station clock boundaries', () => {
+  it.each([
+    ['2026-10-25T00:30:00Z', -46.66, 37.79],
+    ['2026-10-25T01:30:00Z', -39.65, 55.53],
+  ] as const)('places the Sun northeast below the horizon at Prague 02:30 (%s)', (iso, altitude, azimuth) => {
+    // Geometric estimates for 50° N, 14° E. Allow 1° for refraction and rounding.
+    const moment = getStationMoment(hill, new Date(iso))
+    expect(moment).not.toBeNull()
+    expect(Math.abs(moment!.altitudeDeg - altitude)).toBeLessThan(1)
+    expect(Math.abs(moment!.azimuthDeg - azimuth)).toBeLessThan(1)
+  })
+
+  it('distinguishes the two 01:45 readings only thirty minutes apart on Lord Howe', () => {
+    const site = { ...island, latitude: -31.5, longitude: 159, timezone: 'Australia/Lord_Howe' }
+    const clock = { localDate: '2026-04-05', localTime: '01:45:00' }
+    expect(getStationMoment(site, new Date('2026-04-04T14:45:00Z'))).toMatchObject({ ...clock, utcOffset: '+11:00' })
+    expect(getStationMoment(site, new Date('2026-04-04T15:15:00Z'))).toMatchObject({ ...clock, utcOffset: '+10:30' })
+  })
+
+  it('skips a whole date in Apia while the same second advances normally in Prague', () => {
+    const site = { ...island, latitude: -14, longitude: -172, timezone: 'Pacific/Apia' }
+    const before = new Date('2011-12-30T09:59:59Z')
+    const after = new Date('2011-12-30T10:00:00Z')
+    expect(getStationMoment(site, before)).toMatchObject({
+      localDate: '2011-12-29', localTime: '23:59:59', utcOffset: '-10:00',
+    })
+    expect(getStationMoment(site, after)).toMatchObject({
+      localDate: '2011-12-31', localTime: '00:00:00', utcOffset: '+14:00',
+    })
+    expect(getStationMoment(hill, after)).toMatchObject({
+      localDate: '2011-12-30', localTime: '11:00:00', utcOffset: '+01:00',
+    })
+  })
+
+  it('keeps the sign and minutes of a negative fractional offset across New Year', () => {
+    const site = { ...hill, latitude: 48, longitude: -53, timezone: 'America/St_Johns' }
+    expect(getStationMoment(site, new Date('2026-01-01T03:29:59Z'))).toMatchObject({
+      localDate: '2025-12-31', localTime: '23:59:59', utcOffset: '-03:30',
+    })
+  })
+})
