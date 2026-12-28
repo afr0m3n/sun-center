@@ -22,6 +22,7 @@ import { AltitudeMilestones } from './components/AltitudeMilestones'
 import { CompareView } from './components/CompareView'
 import { CompactTodayYearPosition } from './components/CompactTodayYearPosition'
 import { CompactTimeExplorer } from './components/CompactTimeExplorer'
+import { StationMoment } from './components/StationMoment'
 import { SunPath } from './components/SunPath'
 import { TimeExplorer } from './components/TimeExplorer'
 import { TodayYearScrubber } from './components/TodayYearScrubber'
@@ -178,6 +179,7 @@ function App() {
         {available ? <TimeExplorer day={visibility} events={events} instant={effectiveInstant} isLive={isLive} onInspect={inspect} onNow={returnToNow}/>
           : <p role="alert">Local date unavailable · {requestedDate} · {location.timezone}. Choose another date or <button onClick={returnToNow}>NOW</button>.</p>}
       </div>
+      {available && <StationMoment instant={effectiveInstant} isLive={isLive} />}
       <section className="panel horizon-panel">
         <span className="section-kicker" role="status">{horizon.draft?.preview ? 'Unsaved preview' : 'Local horizon'} · {location.name}</span>
         <h2>Direct sun</h2>
