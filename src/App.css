@@ -16,7 +16,7 @@ h2 { margin: 5px 0 0; font-size: 1.1rem; letter-spacing: -.02em; }
 .station-details { position: relative; }
 .location-selector { position: relative; }
 .location-trigger { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 7px 10px; color: #f0eee6; background: #10151b; border: 1px solid #343b45; border-radius: 3px; cursor: pointer; }
-.location-trigger span { font-weight: 600; }
+.location-trigger span { font-weight: 600; overflow-wrap: anywhere; }
 .location-trigger i { color: #ffcf62; font-style: normal; font-size: .7rem; }
 .location-trigger:hover, .location-trigger:focus-visible { border-color: #72633e; }
 .location-menu { position: absolute; z-index: 20; top: calc(100% + 7px); left: 0; width: min(390px, calc(100vw - 36px)); padding: 14px; background: rgba(11, 15, 20, .98); border: 1px solid #3a424c; border-radius: 4px; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
@@ -518,6 +518,36 @@ footer { font-size: .62rem; }
 .week-window + .week-window { margin-top: 8px; }
 .week-window button { color: var(--solar-secondary); text-align: left; }
 .today-explorer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+/* Saved stations at the Time Explorer instant */
+.station-moment { overflow-wrap: anywhere; }
+.station-moment h2, .station-moment ul { margin: 0; padding: 0; list-style: none; }
+.station-moment button {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 10px 14px; border: 0; background: transparent; color: var(--text-primary);
+  font-size: .9rem; cursor: pointer;
+}
+.station-moment button:is(:hover, :focus-visible), .station-moment li[aria-current] strong { color: var(--solar-secondary); }
+.station-moment li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 32ch 17ch 17ch; align-items: baseline; gap: 6px 12px;
+  padding: 10px 14px; border-top: 1px solid var(--border-default);
+  font: .8rem 'DM Mono', monospace; color: var(--text-secondary);
+}
+.station-moment li[aria-current] { background: var(--bg-solar-soft); }
+.station-moment strong, .station-moment b { color: var(--text-primary); }
+.station-moment strong { font: 600 .85rem 'Manrope', system-ui, sans-serif; }
+@media (max-width: 800px) {
+  .station-moment li { grid-template-columns: 1fr 1fr; }
+  .station-moment strong, .station-moment time { grid-column: 1 / -1; }
+  .station-moment b { display: block; }
+}
+/* Leave room for a vertical scrollbar in a 320px Today viewport. */
+@media (max-width: 360px) {
+  body:has(.today-view) { min-width: 0; }
+  .dashboard:has(.today-view) { --app-outer-gutter: 10px; }
+  .today-view :is(.current-grid, .lower-grid) > .panel { padding-inline: 12px; }
+  .today-view .hero-reading strong { font-size: 1.9rem; }
+}
 
 /* Annual horizon map */
 .horizon-year {

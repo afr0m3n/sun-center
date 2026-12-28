@@ -49,6 +49,17 @@ The Today view has one observation-time source of truth: a selected civil date, 
 
 The scrubber is an elapsed-instant timeline from the first valid instant of the local date to the start of the next date. For example, 6 September 2026 in `America/Santiago` runs from 01:00 to 00:00 the following day. It is not an `HH:mm` value and does not assume 86,400 seconds. Europe/Prague spring and autumn transition dates therefore have 23-hour and 25-hour tracks. The repeated autumn hour occupies two separate positions and displays its UTC offset when needed. Dawn, sunrise, solar noon, sunset, and dusk markers are positioned by their absolute instants.
 
+### Saved stations
+
+With at least two stations saved, expand **Today → Saved stations** below Time Explorer. Move the slider to inspect each station's local date, time, UTC offset, solar altitude and azimuth at the same instant. **NOW** resumes live updates. The highlighted row marks the active station. These readings omit local horizon profiles. **Compare** still compares dates at the active station.
+
+Try two fictional stations, Hill (50° N, 14° E, `Europe/Prague`) and Island (28° N, 16° W, `Atlantic/Canary`). With Hill active on 25 October 2026, inspect the first 02:30, then press **+1 hour**. Both clocks repeat, and their offsets distinguish the two instants.
+
+| UTC | Hill | Island |
+| --- | --- | --- |
+| 00:30 | 02:30 UTC+02:00 | 01:30 UTC+01:00 |
+| 01:30 | 02:30 UTC+01:00 | 01:30 UTC+00:00 |
+
 ### Sun Path
 
 The interactive native-SVG Sun Path uses a conventional polar sky-dome projection: horizon at the outer circle, zenith at the center, north at top, and east at right. Radial distance is linear in zenith angle (`90° − altitude`) and angular position follows Astronomy Engine's compass azimuth. The selected date path can be clicked or keyboard-stepped to inspect its exact sampled instant; hover reports local time, altitude, and azimuth. Calculated sunrise, solar noon, and sunset are marked.
