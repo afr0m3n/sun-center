@@ -541,6 +541,13 @@ footer { font-size: .62rem; }
   .station-moment strong, .station-moment time { grid-column: 1 / -1; }
   .station-moment b { display: block; }
 }
+/* Leave room for a vertical scrollbar in a 320px Today viewport. */
+@media (max-width: 360px) {
+  body:has(.today-view) { min-width: 0; }
+  .dashboard:has(.today-view) { --app-outer-gutter: 10px; }
+  .today-view :is(.current-grid, .lower-grid) > .panel { padding-inline: 12px; }
+  .today-view .hero-reading strong { font-size: 1.9rem; }
+}
 
 /* Annual horizon map */
 .horizon-year {

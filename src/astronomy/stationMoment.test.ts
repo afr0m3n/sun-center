@@ -60,6 +60,13 @@ describe('station moment', () => {
 })
 
 describe('station clock boundaries', () => {
+  it('preserves historical offset seconds in Monrovia at the Unix epoch', () => {
+    const bay = { ...island, latitude: 6, longitude: -10, timezone: 'Africa/Monrovia' }
+    expect(getStationMoment(bay, new Date(0))).toMatchObject({
+      localDate: '1969-12-31', localTime: '23:15:30', utcOffset: '-00:44:30',
+    })
+  })
+
   it.each([
     ['2026-10-25T00:30:00Z', -46.66, 37.79],
     ['2026-10-25T01:30:00Z', -39.65, 55.53],

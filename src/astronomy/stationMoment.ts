@@ -20,10 +20,14 @@ export function getStationMoment(location: Location, instant: Date): StationMome
     const { altitudeDeg, azimuthDeg } = getSunPosition(location, instant)
     if (!Number.isFinite(altitudeDeg) || !Number.isFinite(azimuthDeg)) return null
 
+    // Luxon's ZZ truncates historical offsets to whole minutes.
+    const seconds = Math.round(Math.abs(local.offset) * 60) % 60
+    const utcOffset = local.toFormat('ZZ') + (seconds ? `:${String(seconds).padStart(2, '0')}` : '')
+
     return {
       localDate,
       localTime: local.toFormat('HH:mm:ss'),
-      utcOffset: local.toFormat('ZZ'),
+      utcOffset,
       altitudeDeg,
       azimuthDeg,
     }
